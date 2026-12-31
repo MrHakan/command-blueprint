@@ -134,5 +134,5 @@ There are none. Every push to `master` that passes the tests is published. The `
 
 ## Documentation style
 
-- `README.md` is for players: short, everyday words, one picture per page of the site. The details for users are in `docs/features.md`, `docs/script.md` and `docs/previews.md`. Everything about the code is here.
+- `README.md` is for players: short, everyday words, one picture per page of the site. The details for users are in `docs/features.md`, `docs/script.md` and `docs/previews.md`. Everything about the code is here. `AGENTS.md` only points to this file, because many agents load it by themselves in every session.
 - Pictures are real screenshots in `docs/images/`, 1440×900 at double density, scaled to 1600 pixels wide, taken in the blue theme.
