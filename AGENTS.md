@@ -1,0 +1,1 @@
+[README-forAI.md](README-forAI.md) is a map of this repository: what is where, which files are generated, the commands, the rules the code depends on and known traps. Read it before you search the code or change something.
