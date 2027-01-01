@@ -36,7 +36,7 @@ export class NbtTool {
   use(doc) { this.doc = doc; this.open = new Set([doc.root]); this.more = new Map(); this.sel = null; this.query = ''; this.show(); }
 
   show() {
-    const d = this.doc, find = h('input', { type: 'search', placeholder: 'Find a name or value', 'aria-label': 'Find a name or value', onkeydown: (e) => { if (e.key === 'Enter') this.find(find.value.trim().toLowerCase()); } });
+    const d = this.doc, find = h('input', { type: 'search', 'aria-label': 'Find a name or value', onkeydown: (e) => { if (e.key === 'Enter') this.find(find.value.trim().toLowerCase()); } });
     this.tree = h('div', { class: 'tree', role: 'tree', 'aria-label': d.file }); this.foot = h('div', { class: 'nfoot' });
     clear(this.el, h('div', { class: 'nbar' }, h('b', {}, d.file), find, h('button', { onclick: () => this.find(find.value.trim().toLowerCase()) }, 'Find next'), copyButton(() => N.toText(d.root, { v: this.version() }), 'Copy as text'), h('button', { class: 'primary', onclick: async () => { try { download(d.file, await N.save(d)); toast(`${d.file} downloaded`); } catch (e) { toast(e.message, { tone: 'bad' }); } } }, 'Save'), h('button', { onclick: () => (d.back ? d.back() : this.start()) }, d.back ? 'Back to the chunks' : 'Close')), this.tree, this.foot);
     this.draw();

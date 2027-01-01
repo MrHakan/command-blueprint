@@ -1,5 +1,6 @@
 // Look anything up: which versions have it, what it looks like there, how a command is written.
-import { h, clear, icon, debounce } from './dom.js';
+import { h, clear, icon, debounce, tool as button } from './dom.js';
+import { glyph, pic, PICS } from './icons.js';
 import { loadFile, Components } from '../core/data.js';
 import { modernName, dataValues } from '../core/looks.js';
 import { readState } from '../core/model.js';
@@ -18,20 +19,20 @@ const big = (x) => (typeof x === 'number' ? x.toLocaleString('en', { maximumFrac
 export class Codex {
   constructor(root, { game, tables, onUse, onVersion }) {
     Object.assign(this, { game, tables, onUse, onVersion, kind: 'command', query: '', only: true, limit: 120 });
-    this.input = h('input', { type: 'search', placeholder: 'Search everything, for example copper', 'aria-label': 'Search the codex', oninput: debounce(() => { this.query = this.input.value.trim().toLowerCase().replace(/^\/|minecraft:/g, '').replace(/ /g, '_'); this.limit = 120; this.render(); }, 80) });
+    this.input = h('input', { type: 'search', 'aria-label': 'Search the codex', oninput: debounce(() => { this.query = this.input.value.trim().toLowerCase().replace(/^\/|minecraft:/g, '').replace(/ /g, '_'); this.limit = 120; this.render(); }, 80) });
     this.filter = h('input', { type: 'checkbox', checked: true, onchange: () => { this.only = this.filter.checked; this.render(); } });
-    this.kinds = h('div', { class: 'kinds', role: 'group', 'aria-label': 'Kind' }, KINDS.map(([k, name]) => h('button', { 'data-k': k, onclick: () => { this.kind = k; this.limit = 120; this.render(); } }, name, h('span', {}))));
+    this.kinds = h('div', { class: 'kinds', role: 'group', 'aria-label': 'Kind' }, KINDS.map(([k, name]) => h('button', { 'data-k': k, onclick: () => { this.kind = k; this.limit = 120; this.render(); } }, pic(PICS.kinds[k]), h('b', {}, name), h('span', {}))));
     this.list = h('div', { class: 'entries' });
     this.detail = h('aside', { class: 'entry', 'aria-live': 'polite' });
     this.onlyText = h('span', {});
-    root.append(h('div', { class: 'cbar' }, this.input, h('label', { class: 'check' }, this.filter, this.onlyText)), h('div', { class: 'cgrid' }, this.kinds, this.list, this.detail));
+    root.append(h('div', { class: 'cbar' }, this.input, (this.onlyRow = h('label', { class: 'check' }, this.filter, this.onlyText))), h('div', { class: 'cgrid' }, this.kinds, this.list, this.detail));
     this.canvas = h('canvas', { tabindex: '0', role: 'img', 'aria-label': '3D preview. Drag or use the arrow keys to turn it.' });
     this.words = h('canvas', { class: 'words', 'aria-hidden': 'true' }); this.play = h('button', { class: 'play', hidden: true, onclick: () => { const f = this.viewer?.film; if (!f) return; f.playing = !f.playing; this.showPlay(); if (!f.playing) hush(); } });
     this.ear = h('button', { class: 'ear', hidden: true, onclick: () => { scenes.on = !scenes.on; this.listen(); } }); this.ear.innerHTML = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M1 6v4h3l4 3V3L4 6z"/><path class="waves" fill="none" stroke="currentColor" stroke-width="1.5" d="M10.2 5.6q1.6 2.4 0 4.8M12.4 3.8q3 4.2 0 8.4"/><path class="mute" fill="none" stroke="currentColor" stroke-width="1.5" d="m10.5 6 4 4m0-4-4 4"/></svg>';
     this.slice = h('input', { type: 'range', min: '1', 'aria-label': 'Show only the layers up to here', oninput: debounce(() => this.cutScene(), 40) });
     this.baby = h('input', { type: 'checkbox', onchange: () => this.preview() });
     this.hint = h('p', { class: 'shint' }); this.sliceRow = h('label', { class: 'cut', hidden: true }, h('span', {}, 'Cut off above'), this.slice); this.babyRow = h('label', { class: 'check', hidden: true }, this.baby, 'Baby');
-    this.stage = h('figure', { class: 'stage' }, this.canvas, this.words, h('span', { class: 'busy', hidden: true }), h('button', { class: 'grow', title: 'Bigger or smaller', 'aria-label': 'Bigger or smaller preview', onclick: () => root.classList.toggle('large') }, '⤢'), this.play, this.ear, h('figcaption', {}, this.sliceRow, this.babyRow, this.hint));
+    this.stage = h('figure', { class: 'stage' }, this.canvas, this.words, h('span', { class: 'busy', hidden: true }), h('button', { class: 'grow', 'data-tip': 'Bigger or smaller', 'aria-label': 'Bigger or smaller preview', onclick: () => root.classList.toggle('large') }, glyph('grow')), this.play, this.ear, h('figcaption', {}, this.sliceRow, this.babyRow, this.hint));
     // commands behave like one more registry
     const T = game.commands.raw.trees, pool = game.commands.raw.pool, m = new Map();
     T.forEach((t, i) => { for (const c of Object.keys(pool[t].c)) { if (!m.has(c)) m.set(c, []); const r = m.get(c), l = r.at(-1); if (l && l[1] === i - 1) l[1] = i; else r.push([i, i]); } });
@@ -45,7 +46,7 @@ export class Codex {
   }
   /** Sounds are also found by what their subtitle says, such as "zombie groans". */
   says(id, i) { return this.sounds?.get(id, i)?.say.toLowerCase().replace(/ /g, '_') || ''; }
-  setVersion(v) { this.v = v; this.onlyText.textContent = `Only what ${v.id} has`; if (this.shown) this.render(); }
+  setVersion(v) { this.v = v; this.onlyText.textContent = v.id; this.onlyRow.dataset.tip = `Only what ${v.id} has`; this.filter.setAttribute('aria-label', this.onlyRow.dataset.tip); if (this.shown) this.render(); }
   open() { this.shown = true; this.render(); if (this.viewer?.film) this.listen(); }
   /** The codex is no longer on the page: nothing should go on sounding. */
   close() { this.shown = false; hush(); const f = this.viewer?.film; if (f) f.sound = null; }
@@ -83,17 +84,17 @@ export class Codex {
     [...this.kinds.children].forEach((b) => { const n = counts.get(b.dataset.k).length; b.setAttribute('aria-pressed', String(b.dataset.k === this.kind)); b.lastChild.textContent = this.only && this.v.index < this.begins(b.dataset.k) ? '–' : n.toLocaleString('en'); b.classList.toggle('none', !n); });
     const hits = counts.get(this.kind), n = this.game.timeline.list.length;
     clear(this.list,
-      hits.length ? hits.slice(0, this.limit).map(([id, r]) => h('button', { class: 'row1', 'aria-pressed': String(this.sel?.id === id && this.sel.kind === this.kind), onclick: () => { this.pick(this.kind, id, r); if (this.kind === 'sound_event') this.hear(); } }, icon(this.kind, id), h('span', { class: 'id' }, id), h('span', { class: 'life', title: this.life(r) }, r.map(([a, b]) => h('i', { style: { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` } })), h('u', { style: { left: `${((this.v.index + 0.5) / n) * 100}%` } })))) : this.only && this.v.index < this.begins(this.kind) ? h('p', { class: 'hint' }, `Commands in ${this.v.id} do not use names for this, so there is no list. That starts with ${this.game.timeline.list[this.begins(this.kind)].id}. `, h('button', { class: 'link', onclick: () => this.onVersion(this.begins(this.kind)) }, `Go to ${this.game.timeline.list[this.begins(this.kind)].id}`)) : h('p', { class: 'hint' }, this.only ? `Nothing in ${this.v.id} matches. Clear "Only what ${this.v.id} has" to search every version.` : 'Nothing matches in any version.'),
-      hits.length > this.limit && h('button', { class: 'more', onclick: () => { this.limit += 300; this.render(); } }, `Show more (${(hits.length - this.limit).toLocaleString('en')} left)`));
+      hits.length ? hits.slice(0, this.limit).map(([id, r]) => h('button', { class: 'row1', 'aria-pressed': String(this.sel?.id === id && this.sel.kind === this.kind), onclick: () => { this.pick(this.kind, id, r); if (this.kind === 'sound_event') this.hear(); } }, icon(this.kind, id), h('span', { class: 'id' }, id), h('span', { class: 'life', title: this.life(r) }, r.map(([a, b]) => h('i', { style: { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` } })), h('u', { style: { left: `${((this.v.index + 0.5) / n) * 100}%` } })))) : this.only && this.v.index < this.begins(this.kind) ? h('p', { class: 'hint' }, 'Commands use no names for this until ', h('button', { class: 'link', onclick: () => this.onVersion(this.begins(this.kind)) }, this.game.timeline.list[this.begins(this.kind)].id)) : h('p', { class: 'hint' }, this.only ? [`Nothing in ${this.v.id}. `, h('button', { class: 'link', onclick: () => { this.only = this.filter.checked = false; this.render(); } }, 'Search every version')] : 'Nothing in any version.'),
+      hits.length > this.limit && h('button', { class: 'more', onclick: () => { this.limit += 300; this.render(); } }, `+${(hits.length - this.limit).toLocaleString('en')}`));
     this.show();
   }
   life(r) { const id = (i) => this.game.timeline.list[i].id, end = this.game.timeline.list.length - 1; return r.map(([a, b]) => (b === end ? (a === 0 ? 'In every version' : `Since ${id(a)}`) : a === b ? `Only in ${id(a)}` : `${id(a)} to ${id(b)}`)).join(', '); }
 
   async show() {
     const s = this.sel;
-    if (!s) { clear(this.detail, h('p', { class: 'hint' }, 'Pick an entry to see which versions know it, how to write it, and what it can do.')); return; }
+    if (!s) { clear(this.detail, h('div', { class: 'blank' }, pic(PICS.rest.look))); return; }
     const { game, v } = this, has = s.r.some(([a, b]) => a <= v.index && v.index <= b);
-    const base = [h('h3', {}, icon(s.kind, s.id), s.kind === 'command' ? `/${s.id}` : s.id), h('p', {}, s.kind === 'command' ? this.life(s.r) : `Commands know this name: ${this.life(s.r).replace(/^[SIO]/, (c) => c.toLowerCase())}`, has ? '' : h('span', { class: 'no' }, `. Not in ${v.id}. `), !has && h('button', { class: 'link', onclick: () => this.onVersion(this.closest(s.r)) }, `Go to ${game.timeline.list[this.closest(s.r)].id}`))];
+    const base = [h('h3', {}, icon(s.kind, s.id), s.kind === 'command' ? `/${s.id}` : s.id), h('p', {}, h('span', { 'data-tip': 'Versions whose commands know it' }, this.life(s.r)), !has && [h('span', { class: 'no' }, ` Not in ${v.id} `), h('button', { class: 'get', 'data-tip': 'Go to the closest version that has it', onclick: () => this.onVersion(this.closest(s.r)) }, glyph('right'), game.timeline.list[this.closest(s.r)].id)])];
     const extra = [], book = lookUp(s.kind, s.id, v), about = book && h('p', { class: 'what' }, book.text); if (book?.control && this.value === undefined) this.value = book.control.value;
     if (book?.control) extra.push(this.dial(book, has));
     const today = (x) => (s.kind === 'sound_event' ? soundNow(x, this.tables) : nameNow(s.kind, x)), name = s.kind === 'sound_event' ? today(s.id) : book?.name;
@@ -103,14 +104,14 @@ export class Codex {
     if (book?.sound) extra.push(h('p', { class: 'aka' }, 'The particle itself is silent. In the game this sound goes with it: ', h('button', { class: 'link', onclick: () => { const r = this.all('sound_event').find(([x]) => x === book.sound)[1]; if (!r.some(([a, b]) => a <= v.index && v.index <= b)) this.only = this.filter.checked = false; hush(); this.query = this.input.value = ''; this.kind = 'sound_event'; this.tone = null; this.sel = { kind: 'sound_event', id: book.sound, r }; this.render(); this.reveal(); this.hear(); } }, book.sound)));
     if (has && s.kind === 'command') {
       const u = game.commands.usage(s.id, v);
-      extra.push(h('h4', {}, `How to write it in ${v.id}`), this.ways(u), h('button', { onclick: () => this.onUse(`${s.id} `) }, 'Add to the script'));
+      extra.push(button(glyph('plus'), 'Add to the script', () => this.onUse(`${s.id} `)), this.ways(u));
     }
     const st = has && s.kind === 'block' ? game.states.get(s.id, v.index) : null, old = !v.brigadier && (s.kind === 'block' || s.kind === 'item') ? dataValues(s.kind, s.id, this.tables) : [];
-    if (st && v.brigadier) extra.push(h('h4', {}, 'Block states'), h('dl', { class: 'kv' }, Object.entries(st).map(([k, vals]) => [h('dt', {}, k), h('dd', {}, vals.map((x, i) => h('button', { class: `val${i ? '' : ' def'}`, title: i ? '' : 'Default', 'aria-pressed': String((this.state[k] ?? vals[0]) === x), onclick: () => { this.state = { ...this.state, [k]: x }; if (!i) delete this.state[k]; this.show(); } }, x)))])));
-    if (old.length > 1) extra.push(h('h4', {}, 'Data values'), h('div', { class: 'vals' }, old.map(([m, name]) => h('button', { class: 'val', title: `Called ${name} since 1.13`, 'aria-pressed': String((this.data ?? old[0][0]) === m), onclick: () => { this.data = m; this.show(); } }, `${m} `, h('span', {}, name.replace(/\[.*/, '').replace(/_/g, ' '))))));
+    if (st && v.brigadier) extra.push(h('dl', { class: 'kv' }, Object.entries(st).map(([k, vals]) => [h('dt', {}, k), h('dd', {}, vals.map((x, i) => h('button', { class: `val${i ? '' : ' def'}`, title: i ? '' : 'Default', 'aria-pressed': String((this.state[k] ?? vals[0]) === x), onclick: () => { this.state = { ...this.state, [k]: x }; if (!i) delete this.state[k]; this.show(); } }, x)))])));
+    if (old.length > 1) extra.push(h('div', { class: 'vals', role: 'group', 'aria-label': 'Data values' }, old.map(([m, name]) => h('button', { class: 'val', title: `Called ${name} since 1.13`, 'aria-pressed': String((this.data ?? old[0][0]) === m), onclick: () => { this.data = m; this.show(); } }, `${m} `, h('span', {}, name.replace(/\[.*/, '').replace(/_/g, ' '))))));
     const chosen = st && v.brigadier ? Object.entries(this.state).map((e) => e.join('=')).join(',') : '';
     const use = { item: `give @p ${s.id}${this.data ? ` 1 ${this.data}` : ''}`, 'worldgen/biome': v.since('1.19') ? `locate biome ${s.id}` : v.since('1.16') && `locatebiome ${s.id}`, 'worldgen/structure': v.since('1.19') ? `place structure ${s.id}` : v.since('1.11') && `locate ${s.id}`, block: v.setblock && `setblock ~ ~1 ~ ${s.id}${chosen ? `[${chosen}]` : this.data ? ` ${this.data}` : ''}`, entity_type: v.setblock && `summon ${s.id} ~ ~1 ~`, mob_effect: v.brigadier ? `effect give @p ${s.id} 30` : `effect @p ${s.id} 30`, particle_type: book?.command, }[s.kind];
-    if (has && use) extra.push(h('button', { onclick: () => this.onUse(use) }, 'Add to the script'), h('code', { class: 'line' }, use));
+    if (has && use) extra.push(h('div', { class: 'row' }, button(glyph('plus'), 'Add to the script', () => this.onUse(use)), h('code', { class: 'line' }, use)));
     const seen = SEEN.has(s.kind) && !(s.kind === 'worldgen/biome' && s.id === 'the_void');
     clear(this.detail, base, about, seen && (!book || book.scene) && this.stage, extra); if (book?.scene) this.act(book); else if (seen && !book) this.preview();
     if (has && s.kind === 'item' && v.items === 'components') {
@@ -119,7 +120,7 @@ export class Codex {
         this.comp ??= new Components(await loadFile('components.json'));
         if (this.sel !== s) return;
         const c = Object.entries(this.comp.get(s.id, v.index)).filter(([, x]) => !(x && typeof x === 'object' && !Object.keys(x).length));
-        wait.replaceWith(h('h4', {}, `Components it has by default in ${v.id}`), h('dl', { class: 'kv' }, c.map(([k, x]) => [h('dt', {}, k), h('dd', {}, h('code', {}, JSON.stringify(x, null, 1)))])));
+        wait.replaceWith(h('dl', { class: 'kv', 'aria-label': `Components it has by default in ${v.id}` }, c.map(([k, x]) => [h('dt', {}, k), h('dd', {}, h('code', {}, JSON.stringify(x, null, 1)))])));
       } catch { wait.textContent = 'Its components could not be loaded. Check the connection and pick it again.'; }
     }
   }
@@ -132,7 +133,7 @@ export class Codex {
   }
   /** What can be chosen for a rule or an attribute: the scene and the command follow it. */
   dial(book, has) {
-    const s = this.sel, c = book.control, line = h('code', { class: 'line' }), text = () => book.command(this.value), give = h('button', { onclick: () => this.onUse(text()) }, 'Add to the script'), chips = [];
+    const s = this.sel, c = book.control, line = h('code', { class: 'line' }), text = () => book.command(this.value), give = button(glyph('plus'), 'Add to the script', () => this.onUse(text())), chips = [];
     const pick = (x) => { this.value = x; hush(); if (this.viewer?.film && this.shownKey === `${s.kind} ${s.id}`) { this.viewer.film.set(x); } mark(); }, mark = () => { line.textContent = text() || ''; chips.forEach(([b, x]) => b.setAttribute('aria-pressed', String(x === this.value))); if (out) out.textContent = big(this.value); };
     const chip = (x, name) => { const b = h('button', { class: `val${x === c.value ? ' def' : ''}`, title: x === c.value ? 'Usual' : '', onclick: () => pick(x) }, name); chips.push([b, x]); return b; }; let out = null, tool;
     if (c.type === 'switch') tool = [chip(true, 'true'), chip(false, 'false')]; else if (c.type === 'steps') tool = c.list.map((x) => chip(x, big(x)));

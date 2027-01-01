@@ -1,5 +1,6 @@
 // The version scale: one mark per release, coloured by whether the current build works there.
-import { h, clear } from './dom.js';
+import { h, clear, mean } from './dom.js';
+import { glyph, pic, PICS } from './icons.js';
 
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const niceDate = (d) => { const [y, m, day] = d.split('-').map(Number); return `${day} ${MONTH[m - 1]} ${y}`; };
@@ -12,18 +13,19 @@ export class Ruler {
     this.at = (i) => `${((i + 0.5) / n) * 100}%`;
     this.ticks = timeline.list.map((v, i) => h('i', { class: i === 0 || minor(v.id) !== minor(timeline.list[i - 1].id) ? 'major' : '', style: { left: this.at(i) } }));
     const labels = timeline.list.map((v, i) => (i === 0 || minor(v.id) !== minor(timeline.list[i - 1].id) ? h('span', { class: 'lab', style: { left: this.at(i) } }, minor(v.id)) : null)).filter(Boolean);
-    const eras = timeline.eras.map((e) => h('div', { class: 'era', style: { left: `${(e.start / n) * 100}%`, width: `${((e.end - e.start + 1) / n) * 100}%` }, title: `${e.name} (${e.from}): ${e.note}` }, h('span', {}, e.name)));
+    const eras = timeline.eras.map((e) => h('div', { class: 'era', style: { left: `${(e.start / n) * 100}%`, width: `${((e.end - e.start + 1) / n) * 100}%` }, 'data-tip': `${e.name} (${e.from}): ${e.note}` }, pic(PICS.eras[e.from])));
     this.cursor = h('div', { class: 'cursor' });
     this.tip = h('div', { class: 'rtip', hidden: true });
     this.scale = h('div', { class: 'scale', role: 'slider', tabindex: '0', 'aria-label': 'Minecraft version', 'aria-valuemin': '0', 'aria-valuemax': String(n - 1) }, h('div', { class: 'eras' }, eras), h('div', { class: 'ticks' }, this.ticks), h('div', { class: 'labels' }, labels), this.cursor, this.tip);
     this.labels = labels; this.eras = eras;
     this.select = h('select', { 'aria-label': 'Minecraft version', onchange: () => this.pick(Number(this.select.value)) }, [...timeline.eras].reverse().map((e) => h('optgroup', { label: `${e.from} and up: ${e.name}` }, timeline.list.map((v, i) => [v, i]).filter(([, i]) => i >= e.start && i <= e.end).reverse().map(([v, i]) => h('option', { value: String(i) }, v.id)))));
-    this.big = h('span', { class: 'big' }); this.sub = h('span', { class: 'sub' }); this.verdict = h('p', { class: 'verdict' });
-    root.append(h('label', { class: 'readout' }, h('span', { class: 'cap' }, 'Java Edition'), this.big, this.sub, this.select), h('div', { class: 'scalewrap' }, this.scale, this.verdict));
+    this.big = h('span', { class: 'big' }); this.verdict = h('p', { class: 'verdict' });
+    this.readout = h('label', { class: 'readout' }, this.big, this.select);
+    root.append(this.readout, h('div', { class: 'scalewrap' }, this.scale, this.verdict));
 
     const index = (e) => { const r = this.scale.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n))); };
     this.scale.addEventListener('pointerdown', (e) => { this.scale.setPointerCapture(e.pointerId); this.drag = true; this.pick(index(e)); });
-    this.scale.addEventListener('pointermove', (e) => { const i = index(e); if (this.drag) this.pick(i); this.hover(i); });
+    this.scale.addEventListener('pointermove', (e) => { const i = index(e); if (this.drag) this.pick(i); if (!this.drag && e.target.closest('.era')) this.tip.hidden = true; else this.hover(i); });
     this.scale.addEventListener('pointerup', () => { this.drag = false; });
     this.scale.addEventListener('pointercancel', () => { this.drag = false; });
     this.scale.addEventListener('pointerleave', () => { this.tip.hidden = true; });
@@ -39,7 +41,7 @@ export class Ruler {
   show(i) {
     this.index = i;
     const v = this.timeline.list[i], era = this.timeline.eras.find((e) => e.start <= i && i <= e.end);
-    this.big.textContent = v.id; this.sub.textContent = `${niceDate(v.date)}`;
+    this.big.textContent = v.id; this.readout.dataset.tip = niceDate(v.date);
     this.select.value = String(i); this.cursor.style.left = this.at(i);
     this.scale.setAttribute('aria-valuenow', String(i)); this.scale.setAttribute('aria-valuetext', `${v.id}, ${era.name}`);
   }
@@ -53,11 +55,12 @@ export class Ruler {
   paint(compat) {
     this.compat = compat || [];
     this.ticks.forEach((t, i) => { t.classList.toggle('ok', !!compat && !compat[i].problems); t.classList.toggle('no', !!compat && !!compat[i].problems); });
-    if (!compat) { this.verdict.textContent = 'Drag along the scale to pick a version. The marks show where your build works.'; this.verdict.className = 'verdict'; return; }
+    if (!compat) { clear(this.verdict); this.verdict.className = 'verdict'; return; }
     const runs = []; compat.forEach((c, i) => { if (c.problems) return; const l = runs.at(-1); if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); });
     const id = (i) => this.timeline.list[i].id, now = compat[this.index], count = compat.filter((c) => !c.problems).length;
-    const say = runs.map(([a, b]) => (a === b ? id(a) : `${id(a)} to ${id(b)}`));
+    const say = runs.map(([a, b]) => (a === b ? id(a) : `${id(a)} – ${id(b)}`));
     this.verdict.className = `verdict ${now.problems ? 'no' : 'ok'}`;
-    clear(this.verdict, count === compat.length ? 'Works in every version since command blocks were added.' : count ? [`Works in ${say.length > 2 ? `${say.slice(0, 2).join(', ')} and ${say.length - 2} more ${say.length === 3 ? 'stretch' : 'stretches'}` : say.join(' and ')}`, h('span', {}, ` (${count} of ${compat.length} releases)`)] : 'Some lines do not work in any single version.', now.problems && count ? h('span', { class: 'why' }, ` In ${id(this.index)}: ${now.first}`) : null);
+    const where = say.length > 3 ? [...say.slice(0, 2), `+${say.length - 2}`] : say, all = `Works in ${count} of ${compat.length} releases`;
+    clear(this.verdict, mean(glyph(count ? 'check' : 'cross'), count ? all : 'Some lines do not work in any single version', count ? 'yes' : 'never'), count === compat.length ? `${id(0)} – ${id(compat.length - 1)}` : where.join(', '), now.problems ? h('span', { class: 'why' }, count ? glyph('cross') : null, now.first) : null);
   }
 }

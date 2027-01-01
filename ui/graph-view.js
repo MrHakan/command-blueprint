@@ -1,5 +1,6 @@
 // The node editor. Fields live on the cards themselves, so there is no separate inspector to look at.
-import { h, clear, icon, toast } from './dom.js';
+import { h, clear, icon, toast, tool, mean, flip } from './dom.js';
+import { glyph, pic as picture, PICS } from './icons.js';
 import { KINDS, textOf } from '../core/screen.js';
 import { css } from './font.js';
 import { NODES, GROUPS, defaults, canLink, pinType, compile, calls } from '../core/graph.js';
@@ -7,6 +8,8 @@ import { asChecked } from '../core/script.js';
 
 /** Pins keep the names old files use; people see these. */
 const PINS = { Command: 'as text', Output: 'as text', Exec: 'Then', True: 'Yes', False: 'No', 'Loop Body': 'Each time', Completed: 'Afterwards', 'Then 0': 'First', 'Then 1': 'Second', 'Then 2': 'Third', 'Then 3': 'Fourth' };
+/** What stands next to a pin. Most need nothing: the name shows up when one points at it. */
+const SIGNS = { Command: () => null, Output: () => null, True: () => glyph('check'), False: () => glyph('cross'), 'Loop Body': () => glyph('again'), Completed: () => glyph('right'), 'Then 0': () => '1', 'Then 1': () => '2', 'Then 2': () => '3', 'Then 3': () => '4' };
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, props, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) el.setAttribute(k, v); el.append(...kids); return el; };
 
@@ -17,13 +20,12 @@ export class GraphView {
     this.layer = h('div', { class: 'cards-layer' });
     this.world = h('div', { class: 'world' }, this.svg, this.layer);
     this.board = h('div', { class: 'board', tabindex: '0', 'aria-label': 'Node graph' }, this.world);
-    this.empty = h('div', { class: 'gempty' }, h('p', {}, 'Start with a card from When, then connect commands to it.'), h('button', { class: 'primary', onclick: () => this.starter() }, 'Add a first pair of cards'));
-    this.search = h('input', { type: 'search', placeholder: 'Find a card', 'aria-label': 'Find a card', oninput: () => this.palette() });
+    this.empty = h('div', { class: 'gempty' }, tool([picture(PICS.cards.manual), glyph('right'), picture(PICS.cards.give)], 'Add a first pair of cards', () => this.starter()));
+    this.search = h('input', { type: 'search', 'aria-label': 'Find a card', oninput: () => this.palette() });
     this.list = h('div', { class: 'plist' });
     this.side = h('aside', { class: 'palette' }, this.search, this.list);
     this.bar = h('div', { class: 'gtools' },
-      h('button', { title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => this.back() }, '↶'), h('button', { title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', onclick: () => this.forward() }, '↷'),
-      h('button', { title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => this.zoomBy(0.8) }, '−'), h('button', { title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => this.zoomBy(1.25) }, '+'), h('button', { onclick: () => this.fit() }, 'Fit'), h('button', { onclick: () => this.tidy() }, 'Tidy up'));
+      tool(glyph('undo'), 'Undo (Ctrl+Z)', () => this.back()), tool(glyph('redo'), 'Redo (Ctrl+Y)', () => this.forward()), tool(glyph('minus'), 'Zoom out', () => this.zoomBy(0.8)), tool(glyph('plus'), 'Zoom in', () => this.zoomBy(1.25)), tool(glyph('fit'), 'Show all of it', () => this.fit()), tool(glyph('tidy'), 'Tidy up', () => this.tidy()));
     this.banner = h('div', { class: 'gbanner', hidden: true });
     root.append(this.side, h('div', { class: 'gmain' }, this.board, this.bar, this.empty, this.banner));
     this.wire();
@@ -81,9 +83,9 @@ export class GraphView {
   card(n) {
     const def = NODES[n.type], el = h('article', { class: `card g-${def.group} c-${n.type}`, 'data-id': String(n.id), style: { left: `${n.x}px`, top: `${n.y}px` } });
     const linked = (pin) => this.graph.links.some((l) => l.to === n.id && l.in === pin);
-    const pin = (dir, name, type) => h('span', { class: `pin ${dir} p-${type}`, 'data-dir': dir, 'data-pin': name, 'data-type': type, title: PINS[name] || name });
+    const pin = (dir, name, type) => h('span', { class: `pin ${dir} p-${type}`, 'data-dir': dir, 'data-pin': name, 'data-type': type, 'data-tip': PINS[name] || name });
     const execIn = def.in.find(([, t]) => t === 'exec'), outs = def.out, first = outs[0]?.[1] === 'exec' && outs.filter(([, t]) => t === 'exec').length === 1 ? outs[0] : null;
-    el.append(h('header', {}, execIn && pin('in', execIn[0], 'exec'), h('h3', { title: def.title }, (n.type === 'event' && n.data.title) || def.title), h('span', { class: 'flag', hidden: true }, '!'), h('button', { class: 'del', title: 'Delete this card', 'aria-label': `Delete ${def.title}`, onclick: () => this.edit(() => this.remove(new Set([n.id]))) }, '×'), first && pin('out', first[0], 'exec')));
+    el.append(h('header', {}, execIn && pin('in', execIn[0], 'exec'), PICS.cards[n.type] && h('span', { class: 'face', 'data-tip': def.title }, picture(PICS.cards[n.type])), h('h3', {}, (n.type === 'event' && n.data.title) || def.title), h('span', { class: 'flag', hidden: true }, '!'), h('button', { class: 'del', 'data-tip': 'Delete this card', 'aria-label': `Delete ${def.title}`, onclick: () => this.edit(() => this.remove(new Set([n.id]))) }, '×'), first && pin('out', first[0], 'exec')));
     const body = h('div', { class: 'cbody' }), done = new Set();
     const PAIR = { Target: 'target', Message: 'message', Text: 'text', Item: 'item', Count: n.type === 'loop' ? 'iterations' : 'count', Position: 'position', NBT: 'nbt', From: 'from', To: 'to', Command: 'command', Condition: n.data.condition ? 'condition' : { entity: 'entity', block: 'position' }[String(n.data.conditionType || 'if score').split(' ')[1]] || 'who', As: 'as', At: 'at', Vehicle: 'vehicle', Value: 'value' };
     for (const f of def.fields) {
@@ -93,7 +95,7 @@ export class GraphView {
       body.append(this.field(n, f, inn && pin('in', inn[0], inn[1]), inn && linked(inn[0])));
     }
     for (const [name, type] of def.in) if (type !== 'exec' && !done.has(name)) body.append(h('div', { class: 'f only' }, pin('in', name, type), h('span', { class: 'fl' }, name)));
-    for (const o of outs) if (o !== first) body.append(h('div', { class: 'f outrow' }, h('span', { class: 'fl' }, PINS[o[0]] || o[0]), pin('out', o[0], o[1])));
+    for (const o of outs) if (o !== first) body.append(h('div', { class: 'f outrow' }, h('span', { class: 'fl' }, SIGNS[o[0]] ? SIGNS[o[0]]() : PINS[o[0]] || o[0]), pin('out', o[0], o[1])));
     el.append(body);
     if (this.sel.has(n.id)) el.classList.add('sel');
     this.cards.get(n.id)?.remove(); this.cards.set(n.id, el); this.layer.append(el);
@@ -103,20 +105,21 @@ export class GraphView {
   field(n, f, pin, off) {
     const v = this.v, val = n.data[f.name] ?? f.default, id = `n${n.id}-${f.name}`;
     const set = (x) => this.edit(() => { n.data[f.name] = x; }, id);
-    if (off) return h('div', { class: 'f linked' }, pin, h('span', { class: 'fl' }, f.label), h('span', { class: 'from' }, 'connected'));
+    if (off) return h('div', { class: 'f linked' }, pin, h('span', { class: 'fl' }, f.label), h('span', { class: 'from' }, mean(glyph('left'), 'Connected')));
     const late = f.since && v && !v.since(f.since);
     let ctl;
     if (f.type === 'screen') {                          // made on the Screen page; the card only shows what it is
       const K = KINDS[val] || KINDS.title, el = n.data.el || K.make(), first = Object.keys(K.texts).map((k) => (Array.isArray(el[k]) ? el[k] : null)).find((r) => r && textOf(r).trim()) || el.pages?.[0] || [];
-      return h('div', { class: 'f screenf' }, h('b', {}, K.name), h('p', { class: 'peek' }, first.map((r) => h('span', { style: { color: css(r.color || 'white'), fontWeight: r.bold ? '600' : '', fontStyle: r.italic ? 'italic' : '' } }, r.t.replace(/\n+/g, ' / ')))), h('button', { onclick: () => this.onScreen?.(n) }, 'Edit on screen'));
+      return h('div', { class: 'f screenf' }, h('b', {}, K.name), h('p', { class: 'peek' }, first.map((r) => h('span', { style: { color: css(r.color || 'white'), fontWeight: r.bold ? '600' : '', fontStyle: r.italic ? 'italic' : '' } }, r.t.replace(/\n+/g, ' / ')))), tool(glyph('edit'), 'Edit on the Screen page', () => this.onScreen?.(n)));
     }
+    if (f.name === 'conditional') return h('div', { class: 'f after' }, flip(h('i', { class: 'cb CC' }), f.label, !!val, set));
     if (f.type === 'bool') return h('label', { class: 'f bool' }, pin, h('input', { type: 'checkbox', checked: !!val, onchange: (e) => set(e.target.checked) }), h('span', { class: 'fl' }, f.label, late && h('small', {}, ` ${f.since}+`)));
     if (f.type === 'select') { const list = f.options.map((o) => (Array.isArray(o) ? o : [o, o || 'Any'])); if (val && !list.some(([k]) => k === val)) list.push([val, String(val).replace(/_/g, ' ')]); ctl = h('select', { id, onchange: (e) => { set(e.target.value); if (NODES[n.type].fields.some((x) => x.show)) this.rebuild(); } }, list.map(([k, name]) => h('option', { value: k, selected: k === val }, name))); } else if (f.type === 'number') ctl = h('input', { id, type: 'number', value: String(val), min: f.min, max: f.max, step: f.step, oninput: (e) => { if (e.target.value !== '') set(Number(e.target.value)); } });
     else if (f.type === 'command' || f.type === 'area') { ctl = h('textarea', { id, rows: f.type === 'area' ? '2' : '3', spellcheck: 'false', value: String(val), oninput: (e) => { set(e.target.value); if (f.type === 'command') this.suggestIn(e.target); }, onkeydown: (e) => this.suggest.key(e), onblur: () => setTimeout(() => this.suggest.hide(), 120) }); } else {
       ctl = h('input', { id, type: 'text', spellcheck: 'false', placeholder: f.hint, value: String(val), oninput: (e) => { set(e.target.value); if (f.type === 'registry') { this.registry(e.target, f); pic?.replaceWith((pic = icon(f.reg, e.target.value))); } if (f.type === 'target') this.targets(e.target); }, onfocus: (e) => { if (f.type === 'registry') { e.target.select(); this.registry(e.target, f, true); } }, onkeydown: (e) => this.suggest.key(e), onblur: () => setTimeout(() => this.suggest.hide(), 120) });
     }
     let pic = f.type === 'registry' && ['item', 'block', 'entity_type', 'mob_effect'].includes(f.reg) ? icon(f.reg, val) : null;
-    return h('div', { class: `f ${f.type}${late ? ' late' : ''}` }, pin, h('label', { class: 'fl', for: id }, f.label, late && h('small', {}, ` ${f.since}+`)), h('div', { class: 'ctl' }, pic, ctl));
+    return h('div', { class: `f ${f.type}${late ? ' late' : ''}` }, pin, h('label', { class: `fl${f.type === 'command' ? ' sr' : ''}`, for: id }, f.label, late && h('small', {}, ` ${f.since}+`)), h('div', { class: 'ctl' }, pic, ctl));
   }
   boxOf(el) { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, bottom: r.bottom }; }
   put(el, text) { el.value = text; el.dispatchEvent(new Event('input')); this.suggest.hide(); }
@@ -281,7 +284,7 @@ export class GraphView {
     if (!this.v) return; const q = this.search.value.toLowerCase();
     clear(this.list, Object.entries(GROUPS).map(([g, name]) => {
       const rows = Object.entries(NODES).filter(([, d]) => d.group === g && (!q || `${d.title} ${d.about} ${d.type}`.toLowerCase().includes(q)));
-      return rows.length ? [h('h4', {}, name), rows.map(([type, d]) => { const late = d.since && !this.v.since(d.since); return h('button', { class: `pnode g-${g}`, draggable: 'true', disabled: false, title: [d.about, late ? `Needs ${d.since} or newer` : ''].filter(Boolean).join('\n'), ondragstart: (e) => e.dataTransfer.setData('text/x-node', type), onclick: () => { const r = this.board.getBoundingClientRect(); const near = this.sel.size === 1 && this.node([...this.sel][0]); const free = near && NODES[near.type].out.find(([p, t]) => t === 'exec' && !this.graph.links.some((l) => l.from === near.id && l.out === p)), takes = NODES[type].in.some(([, t]) => t === 'exec'); if (free && takes && type !== 'note') this.place(type, ...this.spot(near.x + 300, near.y), { id: near.id, dir: 'out', pin: free[0], type: 'exec' }); else this.place(type, ...this.spot((r.width / 2 - this.pan[0]) / this.zoom - 120, (r.height / 2 - this.pan[1]) / this.zoom - 60)); } }, h('span', {}, d.title), late && h('small', {}, `${d.since}+`)); })] : null;
+      return rows.length ? h('div', { class: 'pgroup', role: 'group', 'aria-label': name }, rows.map(([type, d]) => { const late = d.since && !this.v.since(d.since); return h('button', { class: `pnode g-${g}`, draggable: 'true', disabled: false, 'data-tip': d.about || d.title, ondragstart: (e) => e.dataTransfer.setData('text/x-node', type), onclick: () => { const r = this.board.getBoundingClientRect(); const near = this.sel.size === 1 && this.node([...this.sel][0]); const free = near && NODES[near.type].out.find(([p, t]) => t === 'exec' && !this.graph.links.some((l) => l.from === near.id && l.out === p)), takes = NODES[type].in.some(([, t]) => t === 'exec'); if (free && takes && type !== 'note') this.place(type, ...this.spot(near.x + 300, near.y), { id: near.id, dir: 'out', pin: free[0], type: 'exec' }); else this.place(type, ...this.spot((r.width / 2 - this.pan[0]) / this.zoom - 120, (r.height / 2 - this.pan[1]) / this.zoom - 60)); } }, PICS.cards[type] && picture(PICS.cards[type]), h('span', {}, d.title), late && h('small', {}, `${d.since}+`)); })) : null;
     }));
   }
   /** Ask what to do when script and graph have gone different ways. */
