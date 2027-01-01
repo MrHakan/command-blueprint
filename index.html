@@ -14,7 +14,7 @@
 </head>
 <body data-view="script">
   <header class="top">
-    <h1 class="brand"><i class="cb R"></i>Blueprint <small>Command blocks for Minecraft: Java Edition</small></h1>
+    <h1 class="brand"><i class="cb R"></i>Blueprint</h1>
     <input id="name" class="name" type="text" placeholder="Untitled build" aria-label="Project name" maxlength="60" autocomplete="off">
     <div class="views" role="tablist" aria-label="View">
       <button role="tab" data-view-tab="script" aria-selected="true">Script</button>
@@ -26,14 +26,15 @@
       <button role="tab" data-view-tab="tools" aria-selected="false">Tools</button>
     </div>
     <nav class="actions" aria-label="Project">
-      <button id="new">New</button>
-      <button id="examples">Examples</button>
-      <button id="import">Import</button>
-      <button id="open">Open</button>
-      <button id="save">Save</button>
-      <button id="share" class="primary">Share</button>
-      <button id="theme" class="icon" title="Switch between blueprint and white print" aria-label="Switch colours"><span class="half"></span></button>
-      <button id="about" class="icon" title="About and script help" aria-label="About and help">?</button>
+      <button id="new" data-glyph="new">New</button>
+      <button id="examples" data-glyph="bulb">Examples</button>
+      <button id="import" data-glyph="import">Import a one-command</button>
+      <button id="open" data-glyph="folder">Open</button>
+      <button id="save" data-glyph="save">Save</button>
+      <button id="share" class="primary" data-glyph="share">Copy a link to this build</button>
+      <button id="theme" class="icon" data-tip="Blueprint or white print" aria-label="Switch colours"><span class="half"></span></button>
+      <button id="about" class="icon" data-tip="About and script help" aria-label="About and script help">?</button>
+      <a id="star" href="https://github.com/MrHakan/command-blueprint" target="_blank" rel="noopener" data-glyph="star">Star it on GitHub</a>
     </nav>
   </header>
   <section id="ruler" class="ruler" aria-label="Minecraft version"></section>
@@ -52,11 +53,11 @@
     </section>
     <section id="drawing" class="drawing" aria-label="Drawing and game preview">
       <div id="play" class="play" hidden></div>
-      <div id="sight" class="seg sight" role="group" aria-label="What to show here"><button data-sight="drawing" aria-pressed="true">Drawing</button><button data-sight="game" aria-pressed="false">Game</button></div>
+      <div id="sight" class="seg sight" role="group" aria-label="What to show here"><button data-sight="drawing" aria-pressed="true" data-glyph="cube">Drawing</button><button data-sight="game" aria-pressed="false">Game</button></div>
     </section>
     <section id="output" class="output" aria-label="Export"></section>
   </main>
-  <div id="loading" class="loading"><p>Loading 96 versions of Minecraft…</p></div>
+  <div id="loading" class="loading"><i class="cb R"></i><p class="sr">Loading</p></div>
   <noscript><p class="loading">Blueprint needs JavaScript to run.</p></noscript>
 </body>
 </html>

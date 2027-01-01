@@ -1,5 +1,6 @@
 // Shared by Learn and Tools: text with links in it, and commands in colour.
-import { h, copy } from './dom.js';
+import { h, copy, tool } from './dom.js';
+import { glyph } from './icons.js';
 import { parseScript, checkScript, namesIn } from '../core/script.js';
 
 const where = (to) => (to[0] === '#' ? { href: `#learn/${to.slice(1)}` } : to.startsWith('tool:') ? { href: `#tools/${to.slice(5)}` } : { href: to, target: '_blank', rel: 'noopener' });
@@ -22,4 +23,4 @@ export function script(text, game, v) {
 }
 /** Plain commands, one per line, such as a function file. */
 export function commands(text, game, v) { return h('pre', { class: 'scode learncode' }, text.trimEnd().split('\n').map((l) => h('span', { class: `cl${l[0] === '#' ? ' comment' : ''}` }, l && l[0] !== '#' && l[0] !== '$' ? painted(l, game.commands.check(l, v).tokens) : l, '\n'))); }
-export const copyButton = (text, label = 'Copy') => h('button', { onclick: (e) => copy(typeof text === 'function' ? text() : text, e.currentTarget) }, label);
+export const copyButton = (text, label = 'Copy') => tool(glyph('copy'), label, (e) => copy(typeof text === 'function' ? text() : text, e.currentTarget));

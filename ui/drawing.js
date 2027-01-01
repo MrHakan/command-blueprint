@@ -1,6 +1,7 @@
 // The build, drawn block by block with the game's own textures. Orthographic, so each face is one
 // affine transform and the 2D canvas is all it takes.
-import { h, clear } from './dom.js';
+import { h, clear, mean } from './dom.js';
+import { glyph, pic, PICS } from './icons.js';
 import { FACINGS, signNbt } from '../core/layout.js';
 import { signRows } from '../core/sim/commands.js';
 import { readNbt } from '../core/sim/nbt.js';
@@ -17,11 +18,11 @@ export class Drawing {
     Object.assign(this, { onPick, yaw: -0.62, pitch: 0.62, zoom: 1, pan: [0, 0], images: new Map(), frame: 0 });
     this.canvas = h('canvas', { role: 'img', 'aria-label': 'Drawing of the build' });
     this.label = h('div', { class: 'blabel', hidden: true });
-    this.facing = h('div', { class: 'compass', role: 'group', 'aria-label': 'Build direction' }, FACINGS.map((f) => h('button', { 'data-f': f, title: `Build towards the ${f}`, onclick: () => onFacing(f) }, f[0].toUpperCase())));
-    this.wrap = h('input', { type: 'number', min: '2', max: '64', step: '1', title: 'From 2 to 64. Leave it empty for one long row', 'aria-label': 'Start a new row after this many blocks', oninput: () => { const n = parseInt(this.wrap.value, 10); if (!(n < 2 || n > 64)) onWrap(n || 0); }, onchange: () => { const n = parseInt(this.wrap.value, 10), good = n ? Math.min(64, Math.max(2, n)) : 0; this.wrap.value = good || ''; onWrap(good); } });
-    this.block = h('dl', { class: 'titleblock' });
-    this.empty = h('p', { class: 'dempty' }, 'Your build is drawn here. Add a heading such as # Controller and a command under it.');
-    root.append(this.canvas, this.empty, this.label, h('div', { class: 'dtools' }, h('div', { class: 'tool' }, h('span', {}, 'Build towards'), this.facing), h('label', { class: 'tool fold' }, h('span', {}, 'New row after'), this.wrap, h('span', {}, 'blocks'))), this.block);
+    this.facing = h('div', { class: 'compass', role: 'group', 'aria-label': 'Build direction' }, FACINGS.map((f) => h('button', { 'data-f': f, 'data-tip': `Build towards the ${f}`, 'aria-label': `Build towards the ${f}`, onclick: () => onFacing(f) }, f[0].toUpperCase())));
+    this.wrap = h('input', { type: 'number', min: '2', max: '64', step: '1', 'aria-label': 'Start a new row after this many blocks', oninput: () => { const n = parseInt(this.wrap.value, 10); if (!(n < 2 || n > 64)) onWrap(n || 0); }, onchange: () => { const n = parseInt(this.wrap.value, 10), good = n ? Math.min(64, Math.max(2, n)) : 0; this.wrap.value = good || ''; onWrap(good); } });
+    this.block = h('div', { class: 'titleblock' });
+    this.empty = h('div', { class: 'dempty blank' }, pic(PICS.rest.one));
+    root.append(this.canvas, this.empty, this.label, h('div', { class: 'dtools' }, h('div', { class: 'tool' }, this.facing), h('label', { class: 'tool fold', 'data-tip': 'Start a new row after this many blocks, from 2 to 64' }, glyph('wrap'), this.wrap)), this.block);
     const c = this.canvas; let last = null, moved = 0;
     c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); last = [e.clientX, e.clientY, e.shiftKey || e.button === 1]; moved = 0; });
     c.addEventListener('pointermove', (e) => {
@@ -38,22 +39,22 @@ export class Drawing {
 
   image(name) {
     let im = this.images.get(name);
-    if (!im) { im = new Image(); im.onload = () => this.draw(); im.onerror = () => { im.broken = true; }; im.src = `assets/blocks/${name}.png`; this.images.set(name, im); }
+    if (!im) { im = new Image(); im.onload = () => this.draw(); im.onerror = () => { im.broken = true; }; im.src = name.includes('/') ? name : `assets/blocks/${name}.png`; this.images.set(name, im); }
     return im.complete && im.naturalWidth && !im.broken ? im : null;
   }
 
   /** What a sign says. Names and scores are only known in the game. */
   words(b) { if (!this.rows.has(b)) { let r = null; try { r = signRows(readNbt(signNbt(b.text, this.v), this.v.snbt), this.v, null, {}).front; } catch { r = b.text.map((t) => [{ t }]); } this.rows.set(b, r); } return this.rows.get(b); }
 
-  show(plan, { name, v, length, facing, wrap }) {
+  show(plan, { v, facing, wrap }) {
     this.v = v; this.rows = new Map(); if (!this.font && plan.blocks.some((b) => b.text)) this.font = GameFont.load().then((f) => { this.letters = f; this.draw(); }).catch(() => { this.font = null; });
-    this.plan = plan; this.spot = v.oneCommand ? 'paste here' : v.setblock ? 'stand here' : '';
+    this.plan = plan; this.spot = v.oneCommand ? ['Paste it here', PICS.rest.one] : v.setblock ? ['Stand here', PICS.rest.stand] : null;
     [...this.facing.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === facing)));
     if (document.activeElement !== this.wrap) this.wrap.value = wrap || '';
-    this.wrap.placeholder = 'off'; this.wrap.closest('label').hidden = !v.chains;
-    const n = plan.blocks.filter((b) => b.command).length, s = plan.size, row = (k, x) => [h('dt', {}, k), h('dd', {}, x)];
+    this.wrap.placeholder = '∞'; this.wrap.closest('label').hidden = !v.chains;
+    const n = plan.blocks.filter((b) => b.command).length, s = plan.size;
     this.empty.hidden = plan.blocks.length > 0; this.block.hidden = !plan.blocks.length;
-    clear(this.block, row('Project', name || 'Untitled'), row('For', `Java ${v.id}`), row('Method', METHOD[v.method]), row('Size', `${s.x} × ${s.y} × ${s.z}`), row('Blocks', `${n} command${n === 1 ? '' : 's'}`), row('Length', length ? `${length.toLocaleString('en')} chars` : 'n/a'));
+    clear(this.block, h('span', { 'data-tip': 'Width, height and length' }, `${s.x} × ${s.y} × ${s.z}`), h('span', { 'data-tip': `${n} command${n === 1 ? '' : 's'}. ${METHOD[v.method]}` }, pic(PICS.rest.one), n > 1 ? String(n) : null));
     this.draw();
   }
   select(line) { if (line !== this.line) { this.line = line; this.draw(); } }
@@ -101,7 +102,7 @@ export class Drawing {
     for (const it of list) if (it.ghost) { if (this.spot) ghost(); } else this.cube(g, it.b, { P, fwd, scale, dpr, ink, pencil });
 
     g.font = '11px "Departure Mono", monospace'; g.fillStyle = ink; g.textAlign = 'center';
-    const gx = cube.reduce((n, p) => n + p[0], 0) / 8, gy = Math.max(...cube.map((p) => p[1])); g.globalAlpha = 0.9; if (this.spot) g.fillText(this.spot, gx, gy + 15);
+    const gx = cube.reduce((n, p) => n + p[0], 0) / 8, gy = Math.max(...cube.map((p) => p[1])); g.globalAlpha = 0.9; this.mark = null; if (this.spot) { const im = this.image(`assets/minecraft-id/minecraft_${this.spot[1]}.png`); this.mark = [gx, gy + 16]; if (im) g.drawImage(im, gx - 10, gy + 6, 20, 20); }
     const n0 = P([G[2] - 0.5, 0, G[1] + 0.2]); g.fillText('N', ...n0); g.globalAlpha = 1;
   }
 
@@ -151,10 +152,10 @@ export class Drawing {
     const b = this.hit(e);
     if (b !== this.over) { this.over = b; this.draw(); }
     this.canvas.style.cursor = b ? 'pointer' : 'grab';
-    this.label.hidden = !b;
-    if (!b) return;
-    const kind = TITLES[b.id] ? `${b.helper ? 'Helper: ' : ''}${TITLES[b.id]}${b.conditional ? ', conditional' : ''}${b.auto ? '' : ', needs redstone'}` : b.id === 'sign' ? 'Sign' : b.id === 'wool' ? 'Redstone goes here' : b.id === 'lever' ? 'Lever' : 'Button';
-    clear(this.label, h('b', {}, kind), h('span', {}, b.command || (b.text ? b.text.join(' / ') : '')));
+    const here = !b && this.mark && Math.hypot(e.offsetX - this.mark[0], e.offsetY - this.mark[1]) < 18; this.label.hidden = !b && !here;
+    if (!b && !here) return;
+    const kind = here ? this.spot[0] : TITLES[b.id] ? `${b.helper ? 'Helper: ' : ''}${TITLES[b.id]}${b.conditional ? ', conditional' : ''}${b.auto ? '' : ', needs redstone'}` : b.id === 'sign' ? 'Sign' : b.id === 'wool' ? 'Redstone goes here' : b.id === 'lever' ? 'Lever' : 'Button';
+    clear(this.label, h('b', {}, kind), h('span', {}, b?.command || b?.text?.join(' / ') || ''));
     const r = this.canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     this.label.style.left = `${Math.min(x + 14, r.width - this.label.offsetWidth - 8)}px`; this.label.style.top = `${Math.min(y + 14, r.height - this.label.offsetHeight - 8)}px`;
   }

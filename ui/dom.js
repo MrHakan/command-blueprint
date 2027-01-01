@@ -1,4 +1,6 @@
 // Small helpers for building and wiring up elements.
+import { glyph } from './icons.js';
+
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -22,16 +24,16 @@ export const store = {
 };
 
 let box;
-export function toast(message, { undo, action, tone = '' } = {}) {
+export function toast(message, { undo, action, link, tone = '' } = {}) {
   box ??= (document.querySelector('#ruler') || document.body).appendChild(h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
-  const el = h('div', { class: `toast ${tone}` }, h('span', {}, message), action && h('button', { class: 'link', onclick: () => { action[1](); el.remove(); } }, action[0]), undo && h('button', { class: 'link', onclick: () => { undo(); el.remove(); } }, 'Undo'));
+  const el = h('div', { class: `toast ${tone}` }, h('span', {}, message), action && h('button', { class: 'link', onclick: () => { action[1](); el.remove(); } }, action[0]), undo && tool(glyph('undo'), 'Undo', () => { undo(); el.remove(); }), link && h('a', { class: 'starlink', href: link[1], target: '_blank', rel: 'noopener', onclick: () => el.remove() }, glyph('star'), link[0]));
   clear(box, el);
-  setTimeout(() => el.remove(), undo || action ? 8000 : 4000);
+  setTimeout(() => el.remove(), undo || action || link ? 8000 : 4000);
 }
 
 export function dialog(title, body, { wide = false } = {}) {
   const el = h('dialog', { class: `sheet${wide ? ' wide' : ''}`, 'aria-label': title },
-    h('header', {}, h('h2', {}, title), h('button', { class: 'icon', 'aria-label': 'Close', onclick: () => el.close() }, '✕')), h('div', { class: 'sheet-body' }, body));
+    h('header', {}, h('h2', {}, title), tool(glyph('cross'), 'Close', () => el.close())), h('div', { class: 'sheet-body' }, body));
   el.addEventListener('close', () => el.remove());
   el.addEventListener('mousedown', (e) => { if (e.target === el) el.close(); });
   document.body.append(el);
@@ -50,7 +52,27 @@ export async function copy(text, button) {
     const done = document.execCommand('copy'); t.remove();
     if (!done) { toast('The browser blocked copying. Select the text and press Ctrl+C.', { tone: 'bad' }); return; }
   }
-  if (button) { const old = button.textContent; button.textContent = 'Copied'; setTimeout(() => { button.textContent = old; }, 1400); }
+  if (button && !button.dataset.done) { const old = [...button.childNodes]; button.dataset.done = '1'; button.style.minWidth = `${button.offsetWidth}px`; button.replaceChildren(glyph('check')); setTimeout(() => { button.replaceChildren(...old); button.style.minWidth = ''; delete button.dataset.done; }, 1400); }
+}
+/** Give something a picture, and keep its name for whoever points at it or has the page read out. */
+export const wear = (el, face, name) => { el.replaceChildren(...[face].flat()); el.dataset.tip = name; el.setAttribute('aria-label', name); return el; };
+/** A picture with a meaning, where there is nothing to press. */
+export const mean = (face, name, cls = '') => h('span', { class: `mean ${cls}`.trim(), role: 'img', 'data-tip': name, 'aria-label': name }, face);
+/** A switch with a picture on it. */
+export const flip = (face, name, on, onchange) => h('label', { class: 'flip', 'data-tip': name }, h('input', { type: 'checkbox', checked: !!on, 'aria-label': name, onchange: (e) => onchange(e.target.checked) }), face);
+/** A button that is a picture. Its name shows up when it is pointed at. */
+export const tool = (face, name, onclick, { class: cls = '', ...more } = {}) => h('button', { class: `ico ${cls}`.trim(), 'data-tip': name, 'aria-label': name, onclick, ...more }, face);
+
+let tip, tipped, tipSoon;
+function hideTip() { clearTimeout(tipSoon); tipped = null; tip?.remove(); }
+function showTip(el) {
+  if (!el.isConnected || !el.dataset.tip || el.getAttribute('aria-selected') === 'true') return; tip ??= h('div', { class: 'tip', 'aria-hidden': 'true' }); tip.textContent = el.dataset.tip; (el.closest('dialog') || document.body).append(tip);
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, t = tip.offsetHeight, below = r.bottom + 7 + t < innerHeight; tip.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2))}px`; tip.style.top = `${below ? r.bottom + 7 : r.top - t - 7}px`;
+}
+/** Names for pictures: quicker than the browser's own, and on a touch screen they show while a finger is down. */
+export function startTips() {
+  const on = (e, wait) => { const el = e.target.closest?.('[data-tip]'); if (el === tipped) return; hideTip(); if (el) { tipped = el; tipSoon = setTimeout(() => showTip(el), wait); } };
+  addEventListener('pointerover', (e) => on(e, e.pointerType === 'touch' ? 0 : 120)); addEventListener('focusin', (e) => e.target.matches?.(':focus-visible') && on(e, 300)); addEventListener('focusout', hideTip); addEventListener('click', hideTip); addEventListener('scroll', hideTip, true); addEventListener('keydown', hideTip);
 }
 export const pickFile = (accept) => new Promise((res) => { const i = h('input', { type: 'file', accept, onchange: () => res(i.files[0]) }); i.click(); });
 

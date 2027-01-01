@@ -59,11 +59,15 @@ A map of this repository, so that you can open the right file without reading al
 
 `tools/data/experiments.json` is kept by hand, from what `tools/ingame/experiments.mjs` prints.
 
+## Pictures before words
+
+The page shows a picture wherever one says it, and a word only where none does. New buttons, badges and hints get a picture from `ui/icons.js` and a name through `tool()`, `mean()`, `flip()` or `wear()` in `ui/dom.js`. The name shows up when the picture is pointed at and is read out by screen readers. `tests/icons.test.js` fails when a list has an entry without a picture, or a picture is missing.
+
 ## Commands
 
 ```sh
 npm start        # http://localhost:3000, another port with PORT=3917
-npm test         # 113 tests, about 12 seconds, no network
+npm test         # 119 tests, about 12 seconds, no network
 ```
 
 ### When a new Minecraft version comes out

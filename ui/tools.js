@@ -1,5 +1,6 @@
 // The Tools page: small helpers that all speak the language of the chosen version.
-import { h, clear, debounce, download } from './dom.js';
+import { h, clear, debounce, download, tool } from './dom.js';
+import { glyph, pic, PICS } from './icons.js';
 import { TOOLS, LINKS } from './links.js';
 import { out, commands, copyButton } from './prose.js';
 import { NbtTool } from './nbt.js';
@@ -29,13 +30,13 @@ export class Tools {
   close() { this.shown = false; }
   render() {
     const t = TOOLS.find((x) => x.id === this.id);
-    clear(this.nav, TOOLS.map((x) => h('a', { href: `#tools/${x.id}`, 'aria-current': x === t ? 'page' : null }, x.name)));
-    clear(this.page, h('header', {}, h('h2', {}, t.name), h('p', { class: 'lead' }, t.about)), this[t.id](this.data[t.id]));
+    clear(this.nav, TOOLS.map((x) => h('a', { href: `#tools/${x.id}`, 'aria-current': x === t ? 'page' : null }, pic(PICS.tools[x.id]), x.name)));
+    clear(this.page, h('header', {}, h('h2', {}, pic(PICS.tools[t.id]), t.name), h('p', { class: 'lead' }, t.about)), this[t.id](this.data[t.id]));
   }
 
   /** Commands as a result, with what one can do with them. */
   result(cmds, { kind = 'manual', name, notes = [], more } = {}) {
-    return [h('div', { 'aria-live': 'polite' }, commands(cmds.join('\n'), this.game, this.v)), notes.map((n) => h('p', { class: 'swarn' }, n)), h('div', { class: 'row' }, copyButton(cmds.join('\n')), h('button', { onclick: () => this.on.put(kind, cmds, name) }, 'Add to my script'), more)];
+    return [h('div', { 'aria-live': 'polite' }, commands(cmds.join('\n'), this.game, this.v)), notes.map((n) => h('p', { class: 'swarn' }, n)), h('div', { class: 'row' }, copyButton(cmds.join('\n')), tool(glyph('plus'), 'Add to my script', () => this.on.put(kind, cmds, name)), more)];
   }
   /** A field for an id, with the list of what this version has. */
   idField(reg, value, on, placeholder = '') {
@@ -50,10 +51,10 @@ export class Tools {
     const show = () => {
       const { text, notes } = selector(o, v, this.game, this.tables), test = v.brigadier ? `execute as ${text} run say Here I am` : v.since('1.8') ? `execute ${text} ~ ~ ~ say Here I am` : `tell ${text} The selector found you`;
       const bad = this.game.commands.check(test, v).problems.find((p) => p.severity === 'error');
-      clear(res, h('pre', { class: 'scode big', 'aria-live': 'polite' }, text), bad && h('p', { class: 'swarn' }, bad.message), notes.map((n) => h('p', { class: 'swarn' }, n)), h('div', { class: 'row' }, copyButton(text), h('button', { onclick: () => this.on.put('manual', [test], 'Selector test') }, 'Add a test to my script')), h('p', { class: 'hint' }, 'The test lets everyone it finds say so in chat.'));
+      clear(res, h('pre', { class: 'scode big', 'aria-live': 'polite' }, text), bad && h('p', { class: 'swarn' }, bad.message), notes.map((n) => h('p', { class: 'swarn' }, n)), h('div', { class: 'row' }, copyButton(text), tool(glyph('plus'), 'Add a test to my script: everyone it finds says so in chat', () => this.on.put('manual', [test], 'Selector test'))));
     };
     const set = (k) => (x) => { o[k] = x; show(); }, box = (k, props = {}) => { const i = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', value: o[k] ?? '', oninput: () => set(k)(i.value.trim()), ...props }); return i; }, num = (k, label) => box(k, { inputmode: 'decimal', 'aria-label': label, placeholder: label, class: 'n' });
-    const rows = h('div', { class: 'tscores' }), scores = () => clear(rows, o.scores.map((s, i) => { const part = (k, label, cls) => { const x = h('input', { type: 'text', value: s[k] ?? '', placeholder: label, 'aria-label': `Score ${i + 1}: ${label}`, class: cls, oninput: () => { s[k] = x.value.trim(); show(); } }); return x; }; return h('div', { class: 'pair' }, part('name', 'objective', ''), part('min', 'from', 'n'), part('max', 'to', 'n')); }), h('button', { class: 'link', onclick: () => { o.scores.push({}); scores(); } }, 'Another score'));
+    const rows = h('div', { class: 'tscores' }), scores = () => clear(rows, o.scores.map((s, i) => { const part = (k, label, cls) => { const x = h('input', { type: 'text', value: s[k] ?? '', placeholder: label, 'aria-label': `Score ${i + 1}: ${label}`, class: cls, oninput: () => { s[k] = x.value.trim(); show(); } }); return x; }; return h('div', { class: 'pair' }, part('name', 'objective', ''), part('min', 'from', 'n'), part('max', 'to', 'n')); }), tool(glyph('plus'), 'Another score', () => { o.scores.push({}); scores(); }));
     scores(); show();
     const any = ['', 'any'], who = choose(WHO, o.who, set('who'));      // only entities have a kind, so asking for one picks them
     return h('div', { class: 'two' }, h('div', { class: 'tform' },
@@ -103,9 +104,9 @@ export class Tools {
       if (!textOf(runs)) return clear(res, h('p', { class: 'hint' }, 'Write something first.'));
       const el = o.as === 'title' ? { title: runs, subtitle: [], fadeIn: 10, stay: 70, fadeOut: 20, who: '@a' } : o.as === 'item' ? { item: 'diamond_sword', count: 1, name: runs, lore: [], who: '@p' } : { text: runs, who: '@a' };
       const r = commandsFor(o.as, el, v, this.game, this.tables); if (r.missing) return clear(res, h('p', { class: 'warnbar' }, r.missing));
-      const long = Math.max(...r.commands.map((c) => c.length)); clear(res, this.result(r.commands, { name: 'Gradient', notes: [...r.notes, long > 256 && `${long} letters are too many for chat, which stops at 256. A command block takes it.`].filter(Boolean), more: h('button', { onclick: () => this.on.screen(o.as, el) }, 'Edit on the Screen page') }));
+      const long = Math.max(...r.commands.map((c) => c.length)); clear(res, this.result(r.commands, { name: 'Gradient', notes: [...r.notes, long > 256 && `${long} letters are too many for chat, which stops at 256. A command block takes it.`].filter(Boolean), more: tool(pic(PICS.views.screen), 'Edit on the Screen page', () => this.on.screen(o.as, el)) }));
     };
-    const paint = () => clear(stops, o.stops.map((c, i) => { const x = h('input', { type: 'color', value: c, 'aria-label': `Colour ${i + 1}`, oninput: () => { o.stops[i] = x.value; show(); } }); return h('span', { class: 'stop' }, x, o.stops.length > 2 && h('button', { class: 'link', 'aria-label': `Remove colour ${i + 1}`, onclick: () => { o.stops.splice(i, 1); paint(); show(); } }, '✕')); }), o.stops.length < 8 && h('button', { onclick: () => { o.stops.push(o.stops[0]); paint(); show(); } }, 'Add a colour'));
+    const paint = () => clear(stops, o.stops.map((c, i) => { const x = h('input', { type: 'color', value: c, 'aria-label': `Colour ${i + 1}`, oninput: () => { o.stops[i] = x.value; show(); } }); return h('span', { class: 'stop' }, x, o.stops.length > 2 && h('button', { class: 'link', 'aria-label': `Remove colour ${i + 1}`, onclick: () => { o.stops.splice(i, 1); paint(); show(); } }, '✕')); }), o.stops.length < 8 && tool(glyph('plus'), 'Add a colour', () => { o.stops.push(o.stops[0]); paint(); show(); }));
     const text = h('input', { type: 'text', value: o.text, maxlength: '120', 'aria-label': 'Text', oninput: () => { o.text = text.value; show(); } }), per = h('input', { type: 'number', min: '1', max: '20', value: String(o.per), class: 'n', oninput: () => { o.per = Math.max(1, Math.min(20, Math.round(Number(per.value)) || 1)); show(); } });
     paint(); show();
     return [look, h('div', { class: 'two' }, h('div', { class: 'tform' }, field('Text', text), h('div', { class: 'tf' }, h('span', {}, 'Colours'), stops), h('div', { class: 'tf' }, h('span', {}, 'Ready made'), h('div', { class: 'presets' }, PRESETS.map(([name, c]) => h('button', { title: name, 'aria-label': name, style: { background: `linear-gradient(90deg in oklab, ${c.join(', ')})` }, onclick: () => { o.stops = [...c]; paint(); show(); } })))), field('Letters per colour', per), h('div', { class: 'tf' }, h('span', {}, 'Style'), h('div', { class: 'pair' }, ['bold', 'italic'].map((k) => { const x = h('input', { type: 'checkbox', checked: o[k], onchange: () => { o[k] = x.checked; show(); } }); return h('label', { class: 'check' }, x, k); }))), field('Use it as', choose([['chat', 'Chat message'], ['title', 'Title'], ['item', 'Item name']], o.as, (x) => { o.as = x; show(); }))), res)];
@@ -127,7 +128,7 @@ export class Tools {
     const res = h('div', { class: 'tres' }), show = () => {
       const files = starter(v, o.name, o.parts), ns = slug(o.name), uses = o.parts.map((k) => (v.since(PARTS[k].since) ? [PARTS[k].name, PARTS[k].use?.(ns, v)] : [])).filter(([, c]) => c);
       clear(res, Object.entries(files).map(([n, body], i) => h('details', { class: 'file', open: i > 0 && i < 4 }, h('summary', {}, n), n.endsWith('.mcfunction') ? commands(body, this.game, v) : h('pre', { class: 'scode learncode' }, body))),
-        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => download(`${ns}-${v.id}.zip`, packBytes(files), 'application/zip') }, `Download for ${v.id}`)), h('p', { class: 'hint' }, 'Put the file into the datapacks folder of the world and type /reload. There is no need to unpack it.'),
+        h('div', { class: 'row' }, h('button', { class: 'get', onclick: () => download(`${ns}-${v.id}.zip`, packBytes(files), 'application/zip') }, glyph('download'), `${ns}-${v.id}.zip`), glyph('right'), h('code', { 'data-tip': "The folder inside the world's own. No need to unpack the file" }, 'datapacks'), glyph('right'), h('code', {}, '/reload')),
         uses.length > 0 && [h('h3', {}, 'Try it in the game'), uses.map(([name, c]) => h('p', { class: 'use' }, `${name}: `, h('code', {}, `/${c}`), ' ', copyButton(`/${c}`)))]);
     };
     const name = h('input', { type: 'text', value: o.name, maxlength: '40', oninput: () => { o.name = name.value; show(); } }); show();

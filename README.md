@@ -17,12 +17,13 @@ Works for all 96 releases that have command blocks, from 1.4.2 to 26.4.1.
 
 1. [Open Blueprint](https://mrhakan.github.io/command-blueprint/) and pick your Minecraft version on the scale at the top.
 2. Press **Examples** and choose one, or write your own commands. The drawing shows what will be built.
-3. Press **Copy command**. In the game, paste it into an impulse command block on open ground and power it. It builds everything.
+3. Press **Copy the command**. In the game, paste it into an impulse command block on open ground and power it. It builds everything.
 
-There is nothing to install and no account. Your build stays in your browser, and **Share** makes a link that holds all of it.
+There is nothing to install and no account. Your build stays in your browser, and **Copy a link to this build** puts all of it into a link.
 
 **Good to know**
 
+- The buttons are pictures. Point at one, or hold a finger on it, to see its name.
 - A long build comes in parts. Use **Copy part 1**, then part 2, and so on.
 - Minecraft 1.7.10 and older can't build from a single command. You get the steps or a schematic file instead.
 - The scale is green where your build works and red where it doesn't. To move a build to another version, pick that version and press **Rewrite it**. You see every change and the reason for it.

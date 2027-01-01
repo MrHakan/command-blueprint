@@ -1,6 +1,7 @@
 // The game preview: runs the build in a small world and lets you walk around in it. It keeps running while the
 // version changes, and it lets go of what it holds once nobody has looked at it for a while.
-import { h, clear, dialog } from './dom.js';
+import { h, clear, dialog, wear, tool, mean } from './dom.js';
+import { glyph, pic, PICS } from './icons.js';
 import { World, stage, enter } from '../core/sim/index.js';
 import { Viewer } from './viewer.js';
 import { Show } from './show.js';
@@ -15,16 +16,16 @@ export class Play {
     Object.assign(this, { root, game, tables, onRun, keys: new Set(), speed: 1, paused: false, on: false, acc: 0, hot: new Set(), who: 0, vy: 0 });
     this.gl = h('canvas', { class: 'pgl', 'aria-hidden': 'true' }); this.glass = h('canvas', { class: 'pglass' });
     this.field = h('div', { class: 'pfield', tabindex: '0', role: 'application', 'aria-label': 'Game preview. Walk with W, A, S and D, turn with the arrow keys, press Enter to use what is in front of you.' }, this.gl, this.glass);
-    const button = (name, title, onclick, more = {}) => h('button', { title, 'aria-label': title, onclick, ...more }, name);
-    this.go = button('', 'Pause', () => this.pause(!this.paused), { class: 'icon' });
+    const button = (name, title, onclick, more = {}) => h('button', { 'data-tip': title, 'aria-label': title, onclick, ...more }, name);
+    this.go = button('', 'Pause', () => this.pause(!this.paused), { class: 'ico' });
     this.speeds = h('div', { class: 'seg', role: 'group', 'aria-label': 'Speed' }, [0.25, 1, 4].map((n) => button(`${n === 0.25 ? '¼' : n}×`, n === 1 ? 'Normal speed' : n < 1 ? 'Slow motion' : 'Four times as fast', () => { this.speed = n; this.bar(); }, { 'data-n': n })));
     this.names = h('div', { class: 'seg', role: 'group', 'aria-label': 'Which player you are' });
-    this.view = h('div', { class: 'seg', role: 'group', 'aria-label': 'Camera' }, [['Eyes', false, 'See through the eyes of the player'], ['Behind', true, 'See the player from behind']].map(([n, b, t]) => button(n, t, () => { this.show && (this.show.behind = b); this.behind = b; this.bar(); this.viewer?.draw(); }, { 'data-b': String(b) })));
-    this.noise = button('Sound', 'Play sounds. They come from Mojang’s server', () => { scenes.on = !scenes.on; this.bar(); }, { hidden: !can() });
-    this.size = button('Full view', 'Use the whole window', () => onSize(), { class: 'atend' }); this.odd = button('', 'What the preview leaves out', () => this.explain(), { class: 'link', hidden: true });
-    this.note = h('div', { class: 'pnote', role: 'status', hidden: true }); this.clock = h('span', { class: 'pclock' }); this.hint = h('p', { class: 'phint', hidden: true });
+    this.view = h('div', { class: 'seg', role: 'group', 'aria-label': 'Camera' }, [[glyph('eye'), false, 'See through the eyes of the player'], [glyph('person'), true, 'See the player from behind']].map(([n, b, t]) => button(n, t, () => { this.show && (this.show.behind = b); this.behind = b; this.bar(); this.viewer?.draw(); }, { 'data-b': String(b), class: 'ico' })));
+    this.noise = button(glyph('sound'), 'Play sounds. They come from Mojang’s server', () => { scenes.on = !scenes.on; this.bar(); }, { hidden: !can(), class: 'ico' });
+    this.size = button(glyph('grow'), 'Full view', () => onSize(), { class: 'ico atend' }); this.left = h('span'); this.odd = button('', 'What the preview leaves out', () => this.explain(), { class: 'odd', hidden: true }); this.odd.append(glyph('cross'), this.left);
+    this.note = h('div', { class: 'pnote', role: 'status', hidden: true }); this.time = h('span'); this.crowd = h('span'); this.clock = h('span', { class: 'pclock' }, h('span', { 'data-tip': 'Seconds since the start' }, pic(PICS.rest.time), this.time), h('span', { 'data-tip': 'Entities in the world' }, pic(PICS.rest.mobs), this.crowd)); this.hint = h('p', { class: 'phint', hidden: true });
     this.pad = h('div', { class: 'ppad', 'aria-hidden': 'true' }, [['▲', 'ahead'], ['◀', 'left'], ['▼', 'back'], ['▶', 'right']].map(([t, k]) => { const b = h('button', { class: `d-${k}`, tabindex: '-1' }, t); b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.keys.add(k); }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => this.keys.delete(k)); return b; }));
-    root.append(this.field, h('div', { class: 'pbar', role: 'toolbar', 'aria-label': 'Game preview' }, this.go, button('Restart', 'Start again in a fresh world', () => this.restart()), this.speeds, this.names, this.view, this.noise, this.size, this.hint), this.note, this.pad, h('p', { class: 'pfoot' }, this.clock, this.odd, h('span', { class: 'phelp' }, matchMedia('(hover: none)').matches ? 'Drag to look, tap to use' : 'Drag to look, WASD to walk, click to use, right click to hit')));
+    root.append(this.field, h('div', { class: 'pbar', role: 'toolbar', 'aria-label': 'Game preview' }, this.go, button(glyph('again'), 'Start again in a fresh world', () => this.restart(), { class: 'ico' }), this.speeds, this.names, this.view, this.noise, this.size, this.hint), this.note, this.pad, h('p', { class: 'pfoot' }, this.clock, this.odd, !matchMedia('(hover: none)').matches && h('span', { class: 'phelp' }, h('span', { class: 'keys', 'data-tip': 'Walk' }, ['W', 'A', 'S', 'D'].map((k) => h('kbd', {}, k))), h('span', { class: 'keys', 'data-tip': 'Click to use, drag to look' }, glyph('mouseL'), pic(PICS.cards.manual)), h('span', { class: 'keys', 'data-tip': 'Right click to hit' }, glyph('mouseR'), pic(PICS.rest.hit)))));
     this.hands(); this.bar();
   }
 
@@ -99,7 +100,7 @@ export class Play {
   useful(hit) { return hit && (hit.entity ? hit.entity.type === 'interaction' : hit.block && (/_button$|^button$|^lever$/.test(hit.id) || (hit.block.kind === 'manual' && hit.block.cb))); }
   use(x, y, left) {
     const w = this.world; if (!w || this.frozen) return; const hit = this.aim(x, y); if (!hit) return; if (this.useful(hit) && !this.begun) { this.begun = true; this.bar(); } if (this.paused) this.pause(false);
-    if (!hit.near) { if (this.useful(hit)) this.tell('Too far away. Walk closer to use it.'); return; } const mob = hit.entity && hit.entity.type !== 'interaction'; w.click(this.show.me, hit, left || mob); this.viewer.draw();
+    if (!hit.near) { if (this.useful(hit)) this.tell('Too far away'); return; } const mob = hit.entity && hit.entity.type !== 'interaction'; w.click(this.show.me, hit, left || mob); this.viewer.draw();
   }
   hands() {
     const f = this.field; let held = null, moved = 0, last = 0; const spot = (e) => { const r = f.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2]; };
@@ -119,13 +120,13 @@ export class Play {
   }
   tell(text) { clearTimeout(this.told); clear(this.note, h('p', {}, text)); this.note.hidden = false; this.told = setTimeout(() => this.bar(), 2200); }
   bar() {
-    const w = this.world, z = this.frozen; this.go.textContent = this.paused ? '▶' : '❚❚'; this.go.title = this.paused ? 'Go on (P)' : 'Pause (P)'; this.go.setAttribute('aria-label', this.paused ? 'Go on' : 'Pause');
+    const w = this.world, z = this.frozen; if (this.go.dataset.is !== String(this.paused)) { this.go.dataset.is = String(this.paused); wear(this.go, glyph(this.paused ? 'play' : 'pause'), this.paused ? 'Go on (P)' : 'Pause (P)'); }
     for (const b of this.speeds.children) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === this.speed)); for (const b of this.view.children) b.setAttribute('aria-pressed', String((b.dataset.b === 'true') === !!this.behind)); this.noise.setAttribute('aria-pressed', String(scenes.on));
-    clear(this.names, w && w.players.map((p, i) => h('button', { 'aria-pressed': String(i === this.who), title: `Be ${p.name} (Q switches)`, onclick: () => { this.be(i); this.field.focus({ preventScroll: true }); } }, p.name)));
-    clear(this.note, z ? [h('p', {}, h('b', {}, `This build does not run in ${z.id}. `), `${z.n.toLocaleString('en')} ${z.n === 1 ? 'command does' : 'commands do'} not work there: ${z.first.replace(/\.?$/, '.')} The game waits here and goes on in a version that can run it.`), h('button', { onclick: () => this.refresh({ force: true }) }, 'Run it anyway')] : this.on && this.empty && h('p', {}, 'Nothing to run yet. Write a command under a heading such as # Controller.'));
+    clear(this.names, w && w.players.map((p, i) => h('button', { 'aria-pressed': String(i === this.who), 'data-tip': `Be ${p.name} (Q switches)`, onclick: () => { this.be(i); this.field.focus({ preventScroll: true }); } }, p.name)));
+    clear(this.note, z ? [h('p', {}, h('b', {}, `This build does not run in ${z.id}. `), z.first), h('button', { onclick: () => this.refresh({ force: true }) }, glyph('play'), 'Run it anyway')] : this.on && this.empty && h('p', { class: 'blank' }, pic(PICS.rest.one)));
     const say = !this.begun && !z && w && this.job?.guide?.say; this.hint.hidden = !say; this.hint.textContent = say || ''; this.note.hidden = !this.note.childNodes.length; this.root.classList.toggle('frozen', !!z); this.count();
   }
-  count() { const w = this.world; if (!w) { this.clock.textContent = ''; this.odd.hidden = true; return; } this.clock.textContent = `${this.ranIn} · ${(w.time / 20).toFixed(1)} s · ${w.entities.length} entities`; const n = w.unknown.size + w.broken.length; this.odd.hidden = !n; this.odd.textContent = `${n} left out`; }
+  count() { const w = this.world; this.clock.hidden = !w; if (!w) { this.odd.hidden = true; return; } this.time.textContent = (w.time / 20).toFixed(1); this.crowd.textContent = String(w.entities.length); const n = w.unknown.size + w.broken.length; this.odd.hidden = !n; this.left.textContent = String(n); }
   explain() {
     const w = this.world; if (!w) return; dialog('What the preview leaves out', [
       w.broken.length > 0 && [h('h3', {}, `Commands that do not work in ${this.ranIn}`), h('ul', {}, w.broken.slice(0, 20).map((b) => h('li', {}, h('b', {}, `Line ${b.line + 1}: `), b.message)))],
