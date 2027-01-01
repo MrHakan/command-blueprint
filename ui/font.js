@@ -46,6 +46,14 @@ export class GameFont {
       if (r.underlined) g.fillRect(x0 - 1, y + 8, x - x0 + 1, 1); if (r.strikethrough) g.fillRect(x0 - 1, y + 3, x - x0 + 1, 1);
     }
   }
+  /** As much of a row as fits, up to the last space before the edge. */
+  first(runs, room) {
+    const all = runs.flatMap((r) => [...r.t].map((t) => ({ ...r, t }))); let w = 0, gap = 0;
+    for (let i = 0; i < all.length; i++) { if (all[i].t === '\n') return all.slice(0, i); if (all[i].t === ' ') gap = i; w += this.advance(all[i].t, all[i].bold); if (w > room) return all.slice(0, gap || i); }
+    return runs;
+  }
+  /** The rows of a sign. The game leaves out what is wider than the board. */
+  board(g, rows, room = 90, gap = 10) { rows.forEach((r, i) => { const row = this.first(r, room); this.draw(g, row, Math.round((room - this.width(row)) / 2), i * gap, { shadow: false, base: 'black' }); }); }
   sprite(g, name, x, y, w, h) { const s = this.hudMap[name]; if (!s) return; g.drawImage(this.hud, s[0], s[1], w ?? s[2], h ?? s[3], x, y, w ?? s[2], h ?? s[3]); }
   /** A frame that stretches in the middle and keeps its corners. */
   frame(g, name, x, y, w, h, b = 9) {

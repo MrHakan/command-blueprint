@@ -88,6 +88,8 @@ export function runs(x, w, c, look = {}, out = []) {
   for (const y of x.extra || []) runs(y, w, c, mine, out);
   return out;
 }
+/** The rows of a sign, front and back. Before 1.20 a sign had one side, in Text1 to Text4. */
+export function signRows(data, v, w, c) { const side = (l) => [0, 1, 2, 3].map((i) => runs(component(l?.[i] ?? '', v), w, c)); return { front: side(data.front_text?.messages || [1, 2, 3, 4].map((i) => data[`Text${i}`])), back: side(data.back_text?.messages) }; }
 const pick = (x) => { const o = {}; for (const k of LOOK) if (x[k] !== undefined) o[k] = k === 'color' ? x[k] : !!x[k] && x[k] !== 'false'; return o; };
 
 // ------------------------------------------------------------------------------- /data and /execute store

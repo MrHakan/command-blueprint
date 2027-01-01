@@ -1,7 +1,8 @@
 // A small world for command blocks: it runs a build tick by tick and says what is there to be seen and heard.
 // No page is needed, so tests play whole games in it. The order of things is the game's own: a block that is
 // switched on runs one tick later, a chain runs within the tick, displays move once the tick is over.
-import { compile, component, oldState, axes, Unknown } from './commands.js';
+import { compile, component, oldState, axes, signRows, Unknown } from './commands.js';
+import { signNbt } from '../layout.js';
 import { readNbt, same, copy } from './nbt.js';
 
 const bare = (id) => String(id).replace(/^minecraft:/, ''), D = Math.PI / 180, STEP = { north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] }, YAW = { south: 0, west: 90, north: 180, east: 270, up: 0, down: 0 };
@@ -49,8 +50,8 @@ export class World {
     const first = !this.build.size, old = new Map(); for (const [key, b] of this.build) { if (b.slot && b.cb) old.set(b.slot, b.cb); if (this.blocks.get(key) === b) this.wipe(key); }
     const waiting = new Map(this.due.map((b, i) => [b.slot, i])); Object.assign(this, { v: dialect, version: v, modern, due: [], clocks: [], broken: [...bad].map(([line, message]) => ({ line, message })), build: new Map(), code: new Map() }); const n = new Map(), rows = new Map(), fresh = [];
     for (const b of layout.blocks) {
-      const id = b.id === 'wool' ? `${b.colour || 'white'}_wool` : b.id === 'sign' ? `${b.wood || 'oak'}_${b.wall ? 'wall_' : ''}sign` : b.id, st = {}; if (TYPE[id] || b.wall) st.facing = b.facing; if (TYPE[id]) st.conditional = String(!!b.conditional); if (b.trigger) Object.assign(st, { face: 'floor', facing: 'north', powered: 'false' }); if (b.id === 'sign' && !b.wall) st.rotation = String(Math.round(((YAW[b.facing] + 180) % 360) / 22.5) % 16);
-      const block = { id, st, at: [b.x, b.y, b.z], data: b.text ? { lines: b.text } : null, line: b.line, kind: b.kind, section: b.section };
+      const id = b.id === 'wool' ? `${b.colour || 'white'}_wool` : b.id === 'sign' ? `${b.wood || 'oak'}_${b.wall ? 'wall_' : ''}sign` : b.id === 'button' ? 'stone_button' : b.id, st = {}; if (TYPE[id] || b.wall) st.facing = b.facing; if (TYPE[id]) st.conditional = String(!!b.conditional); if (b.trigger) Object.assign(st, { face: 'floor', facing: b.facing || 'north', powered: 'false' }); if (b.id === 'sign' && !b.wall) st.rotation = String(YAW[b.facing] / 22.5);
+      const block = { id, st, at: [b.x, b.y, b.z], data: b.text ? readNbt(signNbt(b.text, dialect), dialect.snbt) : null, line: b.line, kind: b.kind, section: b.section };
       if (TYPE[id]) {
         const i = n.get(b.section) || 0; n.set(b.section, i + 1); block.slot = `${doc.sections[b.section]?.title || b.section}|${b.kind}|${i}`; const was = old.get(block.slot); block.cb = { type: TYPE[id], conditional: !!b.conditional, auto: !!b.auto, powered: !!was?.powered, command: b.command || '', wins: was?.wins ?? 0, last: -1, dead: bad.has(b.line) };
         if (was) { block.cb.auto = was.auto; if (was.written) Object.assign(block.cb, { command: was.command, written: true }); }
@@ -108,8 +109,10 @@ export class World {
     this.touch(p); return true;
   }
   blockData(p) { const b = this.blocks.get(p.join()); if (!b) return null; if (b.cb) return { ...b.data, auto: +b.cb.auto, powered: +b.cb.powered, Command: b.cb.command, SuccessCount: b.cb.wins, conditionMet: +this.met(b) }; return b.data; }
+  /** What is written on a sign, worked out once: four rows for each side. */
+  written(b) { return (b.rows ??= signRows(b.data || {}, this.v, this, { self: this.players[0], pos: b.at.map((n) => n + 0.5), rot: [0, 0] })); }
   editBlock(p, fn) {
-    const b = this.blocks.get(p.join()); if (!b || (!b.cb && !b.data)) return 0; if (!b.cb) { const n = fn(b.data); if (n) this.changed.add(chunk(b.at)); return n; }
+    const b = this.blocks.get(p.join()); if (!b || (!b.cb && !b.data)) return 0; if (!b.cb) { const n = fn(b.data); if (n) { b.rows = null; this.changed.add(chunk(b.at)); } return n; }
     const d = this.blockData(p), n = fn(d), cb = b.cb; if (d.Command !== cb.command) { cb.command = String(d.Command); cb.written = true; } cb.wins = d.SuccessCount; const on = !!d.auto; if (on !== cb.auto) { cb.auto = on; if (on && !cb.powered && cb.type !== 'C') this.queue(b); } return n;
   }
   solid(x, y, z) { const [id] = this.blockAt([Math.floor(x), Math.floor(y), Math.floor(z)]); return !SOLID.test(id); }

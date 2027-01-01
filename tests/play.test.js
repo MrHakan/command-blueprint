@@ -103,3 +103,14 @@ test('a thin block is only met where it is', () => {
   assert.deepEqual(outline('iron_trapdoor', { half: 'bottom', open: 'false' }), [0, 0, 0, 16, 3, 16]); assert.deepEqual(outline('oak_trapdoor', { open: 'true', facing: 'east' }), [0, 0, 0, 3, 16, 16]); assert.deepEqual(outline('oak_door', { facing: 'south' }), [0, 0, 0, 16, 16, 3]);
   assert.equal(outline('stone'), null); assert.equal(outline('oak_slab', { type: 'double' }), null);
 });
+
+test('a sign says its words, looks at the player, and has a button that can be drawn beside it', async () => {
+  const src = '# Manual go\n[sign] Press | me\n[button] say One\n[birch_sign] {"text":"Two","color":"red"}\nsay Two\n', models = JSON.parse(fs.readFileSync(new URL('../data/3d/models.json', import.meta.url), 'utf8'));
+  for (const id of ['1.9.4', '1.12.2', '1.16.5', '1.20.1', '1.21.4', '26.4.1']) {
+    const w = run(put(new World(), src, id), 2), signs = [...w.blocks.values()].filter((b) => /_sign$/.test(b.id)), front = signs.map((b) => w.written(b).front);
+    assert.deepEqual(front[0].map((r) => r.map((x) => x.t).join('')), ['Press', 'me', '', ''], id); assert.deepEqual(front[1][0], [{ t: 'Two', color: 'red' }], id);
+    assert.deepEqual(signs.map((b) => b.st.facing || b.st.rotation), ['south', '0'], id); for (const b of w.blocks.values()) assert.ok(models.states[b.id], `${b.id} in ${id}`);
+  }
+  const w = put(new World(), src, '26.4.1'), at = [3, 0, 0]; w.exec('setblock 3 0 0 oak_sign{front_text:{messages:["a","","",""]}}', { self: w.players[0], pos: [0, 0, 0], rot: [0, 0] }); const b = w.blocks.get(at.join()); assert.equal(w.written(b).front[0][0].t, 'a');
+  w.exec('data modify block 3 0 0 front_text.messages[0] set value "b"', { self: w.players[0], pos: [0, 0, 0], rot: [0, 0] }); assert.equal(w.written(b).front[0][0].t, 'b');
+});

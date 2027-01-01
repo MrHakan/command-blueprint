@@ -98,7 +98,7 @@ function signs({ out, s, index, at, lane, facing, back, spot }) {
   // any other sign stands on top of the block it was written above
   for (const g of [...front.slice(1), ...s.signs.filter((x) => x.before > 0)]) {
     const k = Math.min(g.before + (front.includes(g) ? front.indexOf(g) : 0), s.items.length - 1), p = spot(k);
-    out.blocks.push({ ...at(p.lane, p.i, 1), id: 'sign', wood: g.id === 'sign' ? 'oak' : g.id.replace(/_sign$/, ''), wall: false, facing, text: g.text, line: g.line, section: index });
+    out.blocks.push({ ...at(p.lane, p.i, 1), id: 'sign', wood: g.id === 'sign' ? 'oak' : g.id.replace(/_sign$/, ''), wall: false, facing: back, text: g.text, line: g.line, section: index });
   }
 }
 
