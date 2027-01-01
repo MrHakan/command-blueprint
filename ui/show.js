@@ -19,6 +19,12 @@ function matrix(s) {
 }
 const mirrored = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0;
 const mix = (a, b, k) => [16, 8, 0].reduce((n, s) => n | (Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s), 0), hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
+/** Where the letters of a sign are, front and back: the game's own places and sizes. */
+function boards(b) {
+  const wall = /wall_/.test(b.id), hangs = /hanging_sign$/.test(b.id), yaw = b.st.facing ? { south: 0, west: 90, north: 180, east: 270 }[b.st.facing] : (Number(b.st.rotation) || 0) * 22.5;
+  const face = (turn) => all(shift(b.at[0] + 0.5, b.at[1] + 0.5, b.at[2] + 0.5), turnY(turn - yaw), hangs ? shift(0, -0.195, 0.073) : wall ? shift(0, 0.0208, -0.3908) : shift(0, 0.3333, 0.0467));
+  return { front: face(0), back: wall && !hangs ? null : face(180), room: hangs ? 60 : 90, gap: hangs ? 9 : 10, size: hangs ? 0.0140625 : 1 / 96 };
+}
 /** Breaks runs of text into rows no wider than `room`. */
 function rowsOf(F, list, room) {
   const rows = [[]]; let w = 0;
@@ -107,9 +113,9 @@ export class Show extends Film {
     return (this.ground = { key, parts: this.viewer.upload(mesh, S) });
   }
   build() {
-    const w = this.world; if (!w.changed.size) return; const lists = new Map([...w.changed].map((k) => [k, new Map()])); w.changed.clear();
-    for (const [at, b] of w.blocks) { if (b.id === 'air') continue; const l = lists.get(chunk(b.at)); if (l) { const id = this.known(b.id); if (id) l.set(at, this.full(Object.keys(b.st).length ? `${id}[${Object.entries(b.st).map((e) => e.join('=')).join(',')}]` : id).text); } }
-    for (const [k, l] of lists) { const old = this.chunks.get(k); if (old) this.viewer.drop(old.parts); this.chunks.delete(k); if (!l.size) continue; const mesh = gridMesh(l, this.S, this.shapes); for (const t of mesh.moving) this.moves(t); this.chunks.set(k, { parts: this.viewer.upload(mesh, this.S), at: k.split(',').map((n) => Number(n) * 16 + 8) }); }
+    const w = this.world; if (!w.changed.size) return; const lists = new Map([...w.changed].map((k) => [k, new Map()])), signs = new Map(); w.changed.clear();
+    for (const [at, b] of w.blocks) { if (b.id === 'air') continue; const l = lists.get(chunk(b.at)); if (l) { if (b.data && /_sign$/.test(b.id)) { const on = w.written(b), to = boards(b), k = chunk(b.at); for (const side of ['front', 'back']) if (to[side] && on[side].some((r) => r.length)) { if (!signs.has(k)) signs.set(k, []); signs.get(k).push({ ...to, rows: on[side], at: to[side], key: JSON.stringify(['sign', to.room, on[side]]) }); } } const id = this.known(b.id); if (id) l.set(at, this.full(Object.keys(b.st).length ? `${id}[${Object.entries(b.st).map((e) => e.join('=')).join(',')}]` : id).text); } }
+    for (const [k, l] of lists) { const old = this.chunks.get(k); if (old) this.viewer.drop(old.parts); this.chunks.delete(k); if (!l.size) continue; const mesh = gridMesh(l, this.S, this.shapes); for (const t of mesh.moving) this.moves(t); this.chunks.set(k, { parts: this.viewer.upload(mesh, this.S), signs: signs.get(k) || [], at: k.split(',').map((n) => Number(n) * 16 + 8) }); }
   }
   /** Before 1.13 some blocks had other names. */
   known(id) { return this.S.models.has(id) ? id : { grass: 'grass_block', wooden_button: 'oak_button', planks: 'oak_planks', wool: 'white_wool', stonebrick: 'stone_bricks', log: 'oak_log' }[id] || null; }
@@ -119,7 +125,7 @@ export class Show extends Film {
     this.build(); v.place(shift(cx, 0, cz), [L, L, L, 1]); for (const p of this.lay(cx, cz).parts) v.stamp(p);
     const mid = shift(0.5, 0, 0.5); v.place(mid, [L, L, L, 1]);
     for (const c of this.chunks.values()) { if (Math.hypot(c.at[0] - eye[0], c.at[1] - eye[2]) > FAR + 12) continue; for (const p of c.parts) if (p.blend) late.push(() => { v.place(mid, [L, L, L, 1]); v.stamp(p, true); }); else v.stamp(p); }
-    const soft = [];
+    const soft = []; for (const c of this.chunks.values()) for (const q of c.signs) { const far = Math.hypot(q.at[12] - eye[0], q.at[13] - eye[1], q.at[14] - eye[2]); if (far < FAR) soft.push({ far, draw: () => this.board(q, L) }); }
     for (const e of w.entities) {
       if (!e.morph) continue; const still = e.held && e.held.g === e.glide && e.held.m === e.morph && e.held.b === e.data.billboard; let base;
       const face = e.data.billboard; if (still) base = e.held.at; else { const { pos, rot } = placeAt(e, now), cam = [this.me.rot[0] - 180, -this.me.rot[1]], yaw = face === 'center' || face === 'vertical' ? cam[0] : rot[0], tilt = face === 'center' || face === 'horizontal' ? cam[1] : rot[1]; base = shift(...pos); if (yaw) base = times(base, turnY(-yaw)); if (tilt) base = times(base, turnX(tilt)); base = times(base, matrix(shapeAt(e, now))); e.held = moving(e.glide, now) || moving(e.morph, now) || now < e.morph.at || (face && face !== 'fixed') ? null : { g: e.glide, m: e.morph, b: face, at: base }; }
@@ -136,16 +142,27 @@ export class Show extends Film {
 
   /** A text display: its words are painted once and kept as a picture. */
   sign(e, base, l) {
-    const v = this.viewer, gl = v.gl, d = e.data; e.look ??= runs(d.text, this.world, { self: e, pos: e.pos, rot: e.rot }); if (!e.look.length) return;
+    const d = e.data; e.look ??= runs(d.text, this.world, { self: e, pos: e.pos, rot: e.rot }); if (!e.look.length) return;
     const back = d.default_background ? 0x40000000 : d.background ?? 0x40000000, key = e.inked?.look === e.look ? e.inked.key : JSON.stringify([e.look, back, d.line_width, d.shadow, d.alignment]); e.inked = { look: e.look, key };
     let t = this.texts.get(key); if (!t) this.texts.set(key, (t = this.ink(e.look, back >>> 0, d))); t.used = this.seen;
-    if (!this.card) { const m = new Mesh(), p = m.part('white', 1, 0, 0); m.quad(p, [1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0], [1, 1, 1, 0, 0, 0, 0, 1], 0xffffff, [1]); this.card = v.upload(m, this.S)[0]; }
-    const o = d.text_opacity === undefined || d.text_opacity === -1 ? 1 : (d.text_opacity & 255) / 255, k = 0.025, [a, b] = [t.w * k, t.h * k]; v.place(times(base, [a, 0, 0, 0, 0, b, 0, 0, 0, 0, 1, 0, -a / 2, 0, 0, 1]), [l, l, l, o]); v.stamp({ ...this.card, tex: t }, true);
+    const o = d.text_opacity === undefined || d.text_opacity === -1 ? 1 : (d.text_opacity & 255) / 255, k = 0.025, [a, b] = [t.w * k, t.h * k]; this.hang(t, times(base, [a, 0, 0, 0, 0, b, 0, 0, 0, 0, 1, 0, -a / 2, 0, 0, 1]), [l, l, l, o]);
+  }
+  /** The words on a sign block. */
+  board(q, l) {
+    let t = this.texts.get(q.key); if (!t) this.texts.set(q.key, (t = this.paper(q.room, q.gap * 4, (g) => this.F.board(g, q.rows, q.room, q.gap)))); t.used = this.seen;
+    const a = t.w * q.size, b = t.h * q.size; this.hang(t, times(q.at, [a, 0, 0, 0, 0, b, 0, 0, 0, 0, 1, 0, -a / 2, -b / 2, 0, 1]), [l, l, l, 1]);
+  }
+  hang(t, at, tint) {
+    const v = this.viewer; if (!this.card) { const m = new Mesh(), p = m.part('white', 1, 0, 0); m.quad(p, [1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0], [1, 1, 1, 0, 0, 0, 0, 1], 0xffffff, [1]); this.card = v.upload(m, this.S)[0]; }
+    v.place(at, tint); v.stamp({ ...this.card, tex: t }, true);
   }
   ink(list, back, d) {
-    const F = this.F, gl = this.viewer.gl, rows = rowsOf(F, list, d.line_width ?? 200), wide = rows.map((r) => F.width(r)), w = Math.max(1, ...wide) + 1, h = rows.length * 10 + 1, k = Math.min(4, Math.max(1, Math.floor(1024 / Math.max(w, h)))), c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k);
-    const a = (back >>> 24) / 255; if (a) { g.fillStyle = `rgba(${(back >> 16) & 255},${(back >> 8) & 255},${back & 255},${a})`; g.fillRect(0, 0, w, h); }
-    rows.forEach((r, i) => F.draw(g, r, d.alignment === 'left' ? 1 : d.alignment === 'right' ? w - wide[i] : Math.round((w - wide[i]) / 2), 1 + i * 10, { shadow: !!d.shadow, seed: 1 }));
+    const F = this.F, rows = rowsOf(F, list, d.line_width ?? 200), wide = rows.map((r) => F.width(r)), w = Math.max(1, ...wide) + 1, h = rows.length * 10 + 1, a = (back >>> 24) / 255;
+    return this.paper(w, h, (g) => { if (a) { g.fillStyle = `rgba(${(back >> 16) & 255},${(back >> 8) & 255},${back & 255},${a})`; g.fillRect(0, 0, w, h); } rows.forEach((r, i) => F.draw(g, r, d.alignment === 'left' ? 1 : d.alignment === 'right' ? w - wide[i] : Math.round((w - wide[i]) / 2), 1 + i * 10, { shadow: !!d.shadow, seed: 1 })); });
+  }
+  /** A picture on the graphics card. */
+  paper(w, h, paint) {
+    const gl = this.viewer.gl, k = Math.min(4, Math.max(1, Math.floor(1024 / Math.max(w, h)))), c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k); paint(g);
     const id = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, id); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); c.width = c.height = 0;
     return { id, w, h, used: this.seen };
   }

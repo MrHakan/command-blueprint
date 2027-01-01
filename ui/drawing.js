@@ -1,7 +1,10 @@
 // The build, drawn block by block with the game's own textures. Orthographic, so each face is one
 // affine transform and the 2D canvas is all it takes.
 import { h, clear } from './dom.js';
-import { FACINGS } from '../core/layout.js';
+import { FACINGS, signNbt } from '../core/layout.js';
+import { signRows } from '../core/sim/commands.js';
+import { readNbt } from '../core/sim/nbt.js';
+import { GameFont } from './font.js';
 
 const V = { north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -39,7 +42,11 @@ export class Drawing {
     return im.complete && im.naturalWidth && !im.broken ? im : null;
   }
 
+  /** What a sign says. Names and scores are only known in the game. */
+  words(b) { if (!this.rows.has(b)) { let r = null; try { r = signRows(readNbt(signNbt(b.text, this.v), this.v.snbt), this.v, null, {}).front; } catch { r = b.text.map((t) => [{ t }]); } this.rows.set(b, r); } return this.rows.get(b); }
+
   show(plan, { name, v, length, facing, wrap }) {
+    this.v = v; this.rows = new Map(); if (!this.font && plan.blocks.some((b) => b.text)) this.font = GameFont.load().then((f) => { this.letters = f; this.draw(); }).catch(() => { this.font = null; });
     this.plan = plan; this.spot = v.oneCommand ? 'paste here' : v.setblock ? 'stand here' : '';
     [...this.facing.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === facing)));
     if (document.activeElement !== this.wrap) this.wrap.value = wrap || '';
@@ -123,6 +130,7 @@ export class Drawing {
       const shade = name === 'up' ? 0 : name === 'north' || name === 'south' ? 0.16 : 0.32;
       if (shade) { g.fillStyle = `rgba(4,18,40,${shade})`; g.fillRect(0, 0, 16.08, 16.08); }
       if (b.helper && cb) { g.fillStyle = 'rgba(160,190,220,.34)'; g.fillRect(0, 0, 16.08, 16.08); }
+      if (b.text && this.letters && dot(n, V[b.facing]) > 0.5) { g.save(); g.scale(16 / 96, 16 / 48); g.translate(3, 4); this.letters.board(g, this.words(b)); g.restore(); }
       if (over) { g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 0, 16.08, 16.08); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (on) { g.strokeStyle = pencil; g.lineWidth = Math.max(2, scale / 16); g.lineJoin = 'round'; g.beginPath(); g.moveTo(...o); g.lineTo(...x); g.lineTo(...z); g.lineTo(...y); g.closePath(); g.stroke(); }
