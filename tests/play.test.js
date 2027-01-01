@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { game, V } from './helpers.js';
 import { EXAMPLES } from '../ui/examples.js';
 import { World, stage, enter } from '../core/sim/index.js';
+import { DYES, signInk } from '../core/screen.js';
 import { outline } from '../core/sim/world.js';
 import { parseScript, checkScript, namesIn, breaks } from '../core/script.js';
 import { compile, readGraph, graphFromScript, calls } from '../core/graph.js';
@@ -113,4 +114,14 @@ test('a sign says its words, looks at the player, and has a button that can be d
   }
   const w = put(new World(), src, '26.4.1'), at = [3, 0, 0]; w.exec('setblock 3 0 0 oak_sign{front_text:{messages:["a","","",""]}}', { self: w.players[0], pos: [0, 0, 0], rot: [0, 0] }); const b = w.blocks.get(at.join()); assert.equal(w.written(b).front[0][0].t, 'a');
   w.exec('data modify block 3 0 0 front_text.messages[0] set value "b"', { self: w.players[0], pos: [0, 0, 0], rot: [0, 0] }); assert.equal(w.written(b).front[0][0].t, 'b');
+});
+
+test('dyed and glowing signs have the colours of the game', async () => {
+  // read out of 26.4.1's own sign renderer: letters, then the edge of glowing ones from close by and from afar
+  const dull = 'white 666666 orange 66290c magenta 660066 light_blue 3d4c52 yellow 666600 lime 4c6600 pink 662a48 gray 333333 light_gray 545454 cyan 006666 purple 400c60 blue 000066 brown 371b07 green 006600 red 660000 black 000000'.split(' ');
+  for (let i = 0; i < dull.length; i += 2) { const [dye, c] = [dull[i], `#${dull[i + 1]}`]; assert.deepEqual(signInk(dye, false), { base: c, edge: null }, dye); assert.deepEqual(signInk(dye, true), { base: DYES[dye], edge: dye === 'black' ? '#f0ebcc' : c }, dye); assert.equal(signInk(dye, true, false).edge, dye === 'black' ? '#f0ebcc' : null, dye); }
+  const dye = (id, cmd, ...more) => { const w = put(new World(), 'say hi', id), c = { self: w.players[0], pos: [0, 0, 0], rot: [0, 0] }; for (const x of [cmd, ...more]) w.exec(x, c); return w.dyed(w.blocks.get('3,0,0')); }, no = { color: 'black', glow: false };
+  assert.deepEqual(dye('26.4.1', 'setblock 3 0 0 oak_sign{front_text:{color:"red"},back_text:{color:lime,has_glowing_text:1b}}'), { front: { color: 'red', glow: false }, back: { color: 'lime', glow: true } });
+  assert.deepEqual(dye('26.4.1', 'setblock 3 0 0 oak_sign{front_text:{color:gold}}', 'data merge block 3 0 0 {front_text:{has_glowing_text:1b}}'), { front: { color: 'black', glow: true }, back: no });
+  assert.deepEqual(dye('1.19.4', 'setblock 3 0 0 oak_sign{Color:"blue",GlowingText:1b}'), { front: { color: 'blue', glow: true }, back: no }); assert.deepEqual(dye('1.16.5', 'setblock 3 0 0 oak_sign{Color:"blue",GlowingText:1b}'), { front: { color: 'blue', glow: false }, back: no });
 });

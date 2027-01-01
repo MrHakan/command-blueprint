@@ -82,6 +82,7 @@ node tools/ingame/gametest.mjs 26.4.1                    # builds, buttons, stru
 node tools/ingame/verdicts.mjs 26.4.1                    # does our checker agree with the game's?
 node tools/ingame/learntest.mjs 26.4.1                   # does it read every lesson and tool, and do the lessons work?
 node tools/ingame/playtest.mjs 26.4.1                    # does a whole match go the same way on the Play page?
+node tools/ingame/signtest.mjs 26.4.1                    # do signs and a button come out the same on the Play page?
 node tools/ingame/servertest.mjs 1.7.2                   # the same builds in an ordinary server
 node tools/ingame/towers.mjs --accept-eula 1.12.2        # one-commands of many sizes on cluttered ground
 node tools/ingame/logictest.mjs --accept-eula 1.20.4     # random graphs: does the game do what the cards say?

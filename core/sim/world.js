@@ -1,7 +1,7 @@
 // A small world for command blocks: it runs a build tick by tick and says what is there to be seen and heard.
 // No page is needed, so tests play whole games in it. The order of things is the game's own: a block that is
 // switched on runs one tick later, a chain runs within the tick, displays move once the tick is over.
-import { compile, component, oldState, axes, signRows, Unknown } from './commands.js';
+import { compile, component, oldState, axes, signRows, signDye, Unknown } from './commands.js';
 import { signNbt } from '../layout.js';
 import { readNbt, same, copy } from './nbt.js';
 
@@ -111,6 +111,8 @@ export class World {
   blockData(p) { const b = this.blocks.get(p.join()); if (!b) return null; if (b.cb) return { ...b.data, auto: +b.cb.auto, powered: +b.cb.powered, Command: b.cb.command, SuccessCount: b.cb.wins, conditionMet: +this.met(b) }; return b.data; }
   /** What is written on a sign, worked out once: four rows for each side. */
   written(b) { return (b.rows ??= signRows(b.data || {}, this.v, this, { self: this.players[0], pos: b.at.map((n) => n + 0.5), rot: [0, 0] })); }
+  /** The dye on each side, and whether it glows. */
+  dyed(b) { return signDye(b.data || {}, this.v); }
   editBlock(p, fn) {
     const b = this.blocks.get(p.join()); if (!b || (!b.cb && !b.data)) return 0; if (!b.cb) { const n = fn(b.data); if (n) { b.rows = null; this.changed.add(chunk(b.at)); } return n; }
     const d = this.blockData(p), n = fn(d), cb = b.cb; if (d.Command !== cb.command) { cb.command = String(d.Command); cb.written = true; } cb.wins = d.SuccessCount; const on = !!d.auto; if (on !== cb.auto) { cb.auto = on; if (on && !cb.powered && cb.type !== 'C') this.queue(b); } return n;

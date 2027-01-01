@@ -30,7 +30,8 @@ export class GameFont {
   width(runs) { let n = 0; for (const r of runs) for (const ch of r.t) n += this.advance(ch, r.bold); return n; }
 
   /** @returns where each letter starts, in the units of the canvas, for the caret */
-  draw(g, runs, x, y, { base = 'white', shadow = true, seed = 0 } = {}) {
+  draw(g, runs, x, y, { base = 'white', shadow = true, seed = 0, edge = null } = {}) {
+    if (edge) for (let i = 0; i < 9; i++) if (i !== 4) this.pass(g, runs, x + (i % 3) - 1, y + Math.floor(i / 3) - 1, () => edge, seed);
     const at = [x]; if (shadow) this.pass(g, runs, x + 1, y + 1, (c) => dim(c || base), seed);
     this.pass(g, runs, x, y, (c) => css(c || base), seed, at); return at;
   }
@@ -53,7 +54,7 @@ export class GameFont {
     return runs;
   }
   /** The rows of a sign. The game leaves out what is wider than the board. */
-  board(g, rows, room = 90, gap = 10) { rows.forEach((r, i) => { const row = this.first(r, room); this.draw(g, row, Math.round((room - this.width(row)) / 2), i * gap, { shadow: false, base: 'black' }); }); }
+  board(g, rows, room = 90, gap = 10, ink = { base: 'black' }) { rows.forEach((r, i) => { const row = this.first(r, room); this.draw(g, row, Math.round((room - this.width(row)) / 2), i * gap, { shadow: false, ...ink }); }); }
   sprite(g, name, x, y, w, h) { const s = this.hudMap[name]; if (!s) return; g.drawImage(this.hud, s[0], s[1], w ?? s[2], h ?? s[3], x, y, w ?? s[2], h ?? s[3]); }
   /** A frame that stretches in the middle and keeps its corners. */
   frame(g, name, x, y, w, h, b = 9) {

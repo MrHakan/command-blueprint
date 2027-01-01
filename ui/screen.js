@@ -2,7 +2,7 @@
 import { h, clear, toast, copy, icon } from './dom.js';
 import { GameFont, css } from './font.js';
 import { Viewer, sceneMesh } from './viewer.js';
-import { KINDS, COLOURS, STYLES, BAR_COLOURS, BAR_STYLES, fit, commandsFor, findIn, tidy, textOf, lines } from '../core/screen.js';
+import { KINDS, COLOURS, DYES, signInk, STYLES, BAR_COLOURS, BAR_STYLES, fit, commandsFor, findIn, tidy, textOf, lines } from '../core/screen.js';
 
 const PLACES = [['plains', 'Plains'], ['cherry_grove', 'Cherry grove'], ['desert', 'Desert'], ['snowy_taiga', 'Snowy taiga'], ['badlands', 'Badlands'], ['warm_ocean', 'Warm ocean'], ['crimson_forest', 'Crimson forest'], ['the_end', 'The End'], ['lush_caves', 'Lush caves']];
 const RUNS = { setup: 'once, when it is placed', controller: 'every tick', manual: 'when a button is pressed', chat: 'once, from chat' };
@@ -89,7 +89,7 @@ export class ScreenEditor {
       bossbar: () => [line('Colour', pickOf('color', BAR_COLOURS)), line('Notches', pickOf('style', BAR_STYLES.map((s) => [s, s === 'progress' ? 'none' : s.slice(8)]))), line('Value', num('value', 0, 1e6)), line('Out of', num('max', 1, 1e6)), h('input', { type: 'range', min: 0, max: el.max, value: el.value, 'aria-label': 'Value', oninput: (e) => { el.value = Number(e.target.value); this.changed(); } }), line('Name in commands', text('id'))],
       sidebar: () => [tick('numbers', 'Show the numbers on the right'), line('Name in commands', text('id')), h('p', { class: 'hint' }, 'Write one row per line. Leave a line empty for a gap.')],
       chat: () => this.link(),
-      sign: () => [line('Wood', pickOf('wood', ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak', 'bamboo', 'crimson', 'warped', 'poplar'].filter((w) => w === 'oak' || (v.signWood && this.game.reg.has('block', `${w}_sign`, v.index))))), line('Dye', pickOf('color', Object.keys(COLOURS))), tick('glow', 'Glowing letters'), tick('waxed', 'Waxed, so nobody can change it'), line('Where', text('at'))],
+      sign: () => [line('Wood', pickOf('wood', ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak', 'bamboo', 'crimson', 'warped', 'poplar'].filter((w) => w === 'oak' || (v.signWood && this.game.reg.has('block', `${w}_sign`, v.index))))), line('Dye', pickOf('color', Object.keys(DYES))), tick('glow', 'Glowing letters'), tick('waxed', 'Waxed, so nobody can change it'), line('Where', text('at'))],
       item: () => [line('Item', text('item', { list: 'sitems' })), line('Count', num('count', 1, 99)), h('label', { class: 'sopt tall' }, h('span', {}, 'Enchantments, one per line'), h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'sharpness 5', oninput: (e) => { el.ench = e.target.value; this.changed(); } }, el.ench)), tick('unbreakable', 'Unbreakable'), h('datalist', { id: 'sitems' }, this.game.reg.list('item', v.index).map((i) => h('option', { value: i })))],
       book: () => [line('Title', text('title', { maxlength: 32 })), line('Author', text('author')), h('div', { class: 'spages' }, h('button', { disabled: this.page === 0, onclick: () => { this.page--; this.render(); } }, '‹'), h('span', {}, `Page ${this.page + 1} of ${el.pages.length}`), h('button', { disabled: this.page >= el.pages.length - 1, onclick: () => { this.page++; this.render(); } }, '›'), h('button', { disabled: el.pages.length >= 100, onclick: () => { el.pages.splice(++this.page, 0, []); this.changed(true); } }, 'Add page'), el.pages.length > 1 && h('button', { onclick: () => { el.pages.splice(this.page, 1); this.page = Math.max(0, this.page - 1); this.changed(true); } }, 'Remove'))],
     }[kind]();
@@ -192,7 +192,7 @@ export class ScreenEditor {
   p_chat(g, F, w, hh, e) { const rows = this.wrap(F, e.text, 320), y0 = hh - 40 - rows.length * 9; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, y0, 328, rows.length * 9); rows.forEach(([r, at], i) => this.line(g, F, 'chat', 'text', r, at, 4, y0 + i * 9)); const [a] = this.span(), hover = this.kind === 'chat' && this.letters()[Math.min(a, this.letters().length - 1)]?.s.hover; if (hover) this.tip(g, F, [[{ t: hover }]], 14, y0 - 16); }
   p_sign(g, F, w, hh, e) {
     g.translate(Math.floor(w / 2), Math.floor(hh / 2) - 12); g.save(); const k = 3.9 * 1.4; g.scale(k, k); F.sprite(g, `sign/${e.wood}`, -12, -13); g.restore(); g.scale(1.4, 1.4); g.translate(0, -26); let at = 0; const raw = lines(this.els.sign.text);
-    e.lines.forEach((l, i) => { const base = e.glow && e.color === 'black' ? '#f0ebcc' : COLOURS[e.color]; this.line(g, F, 'sign', 'text', l, at, -Math.floor(F.width(l) / 2), i * 10 - 20, { shadow: false, base, caret: '#000' }, 1.4); at += textOf(raw[i] || []).length + 1; });
+    e.lines.forEach((l, i) => { this.line(g, F, 'sign', 'text', l, at, -Math.floor(F.width(l) / 2), i * 10 - 20, { shadow: false, ...signInk(e.color, e.glow), caret: '#000' }, 1.4); at += textOf(raw[i] || []).length + 1; });
   }
   tip(g, F, rows, x, y) { const w = Math.max(...rows.map((r) => F.width(r))), hh = rows.length === 1 ? 8 : 10 + (rows.length - 1) * 10; F.frame(g, 'tooltip/background', x - 12, y - 12, w + 24, hh + 24); F.frame(g, 'tooltip/frame', x - 12, y - 12, w + 24, hh + 24); rows.forEach((r, i) => F.draw(g, r, x, y + (i ? 2 + i * 10 : 0))); }
   p_item(g, F, w, hh, e) {
