@@ -6,6 +6,7 @@ import { Moment, clamp } from '../core/book/stage.js';
 import { PARTICLES, heightOf, particleOf } from '../core/book/particles.js';
 import { shapeAt, placeAt, chunk } from '../core/sim/world.js';
 import { runs } from '../core/sim/commands.js';
+import { signInk } from '../core/screen.js';
 
 const D = Math.PI / 180, FAR = 64, FOV = 1.22, bare = (id) => String(id).replace(/^minecraft:/, '');
 const UNSEEN = /^(marker|interaction|area_effect_cloud|.*_display)$/, moving = (g, now) => now < g.at + g.over;
@@ -20,7 +21,7 @@ function matrix(s) {
 const mirrored = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0;
 const mix = (a, b, k) => [16, 8, 0].reduce((n, s) => n | (Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s), 0), hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 /** Where the letters of a sign are, front and back: the game's own places and sizes. */
-function boards(b) {
+export function boards(b) {
   const wall = /wall_/.test(b.id), hangs = /hanging_sign$/.test(b.id), yaw = b.st.facing ? { south: 0, west: 90, north: 180, east: 270 }[b.st.facing] : (Number(b.st.rotation) || 0) * 22.5;
   const face = (turn) => all(shift(b.at[0] + 0.5, b.at[1] + 0.5, b.at[2] + 0.5), turnY(turn - yaw), hangs ? shift(0, -0.195, 0.073) : wall ? shift(0, 0.0208, -0.3908) : shift(0, 0.3333, 0.0467));
   return { front: face(0), back: wall && !hangs ? null : face(180), room: hangs ? 60 : 90, gap: hangs ? 9 : 10, size: hangs ? 0.0140625 : 1 / 96 };
@@ -114,7 +115,7 @@ export class Show extends Film {
   }
   build() {
     const w = this.world; if (!w.changed.size) return; const lists = new Map([...w.changed].map((k) => [k, new Map()])), signs = new Map(); w.changed.clear();
-    for (const [at, b] of w.blocks) { if (b.id === 'air') continue; const l = lists.get(chunk(b.at)); if (l) { if (b.data && /_sign$/.test(b.id)) { const on = w.written(b), to = boards(b), k = chunk(b.at); for (const side of ['front', 'back']) if (to[side] && on[side].some((r) => r.length)) { if (!signs.has(k)) signs.set(k, []); signs.get(k).push({ ...to, rows: on[side], at: to[side], key: JSON.stringify(['sign', to.room, on[side]]) }); } } const id = this.known(b.id); if (id) l.set(at, this.full(Object.keys(b.st).length ? `${id}[${Object.entries(b.st).map((e) => e.join('=')).join(',')}]` : id).text); } }
+    for (const [at, b] of w.blocks) { if (b.id === 'air') continue; const l = lists.get(chunk(b.at)); if (l) { if (b.data && /_sign$/.test(b.id)) { const on = w.written(b), dye = w.dyed(b), to = boards(b), k = chunk(b.at); for (const side of ['front', 'back']) if (to[side] && on[side].some((r) => r.length)) { if (!signs.has(k)) signs.set(k, []); signs.get(k).push({ ...to, rows: on[side], ...dye[side], at: to[side], key: JSON.stringify(['sign', to.room, dye[side], on[side]]) }); } } const id = this.known(b.id); if (id) l.set(at, this.full(Object.keys(b.st).length ? `${id}[${Object.entries(b.st).map((e) => e.join('=')).join(',')}]` : id).text); } }
     for (const [k, l] of lists) { const old = this.chunks.get(k); if (old) this.viewer.drop(old.parts); this.chunks.delete(k); if (!l.size) continue; const mesh = gridMesh(l, this.S, this.shapes); for (const t of mesh.moving) this.moves(t); this.chunks.set(k, { parts: this.viewer.upload(mesh, this.S), signs: signs.get(k) || [], at: k.split(',').map((n) => Number(n) * 16 + 8) }); }
   }
   /** Before 1.13 some blocks had other names. */
@@ -125,7 +126,7 @@ export class Show extends Film {
     this.build(); v.place(shift(cx, 0, cz), [L, L, L, 1]); for (const p of this.lay(cx, cz).parts) v.stamp(p);
     const mid = shift(0.5, 0, 0.5); v.place(mid, [L, L, L, 1]);
     for (const c of this.chunks.values()) { if (Math.hypot(c.at[0] - eye[0], c.at[1] - eye[2]) > FAR + 12) continue; for (const p of c.parts) if (p.blend) late.push(() => { v.place(mid, [L, L, L, 1]); v.stamp(p, true); }); else v.stamp(p); }
-    const soft = []; for (const c of this.chunks.values()) for (const q of c.signs) { const far = Math.hypot(q.at[12] - eye[0], q.at[13] - eye[1], q.at[14] - eye[2]); if (far < FAR) soft.push({ far, draw: () => this.board(q, L) }); }
+    const soft = []; for (const c of this.chunks.values()) for (const q of c.signs) { const far = Math.hypot(q.at[12] - eye[0], q.at[13] - eye[1], q.at[14] - eye[2]); if (far < FAR) soft.push({ far, draw: () => this.board(q, L, far < 16) }); }
     for (const e of w.entities) {
       if (!e.morph) continue; const still = e.held && e.held.g === e.glide && e.held.m === e.morph && e.held.b === e.data.billboard; let base;
       const face = e.data.billboard; if (still) base = e.held.at; else { const { pos, rot } = placeAt(e, now), cam = [this.me.rot[0] - 180, -this.me.rot[1]], yaw = face === 'center' || face === 'vertical' ? cam[0] : rot[0], tilt = face === 'center' || face === 'horizontal' ? cam[1] : rot[1]; base = shift(...pos); if (yaw) base = times(base, turnY(-yaw)); if (tilt) base = times(base, turnX(tilt)); base = times(base, matrix(shapeAt(e, now))); e.held = moving(e.glide, now) || moving(e.morph, now) || now < e.morph.at || (face && face !== 'fixed') ? null : { g: e.glide, m: e.morph, b: face, at: base }; }
@@ -148,8 +149,10 @@ export class Show extends Film {
     const o = d.text_opacity === undefined || d.text_opacity === -1 ? 1 : (d.text_opacity & 255) / 255, k = 0.025, [a, b] = [t.w * k, t.h * k]; this.hang(t, times(base, [a, 0, 0, 0, 0, b, 0, 0, 0, 0, 1, 0, -a / 2, 0, 0, 1]), [l, l, l, o]);
   }
   /** The words on a sign block. */
-  board(q, l) {
-    let t = this.texts.get(q.key); if (!t) this.texts.set(q.key, (t = this.paper(q.room, q.gap * 4, (g) => this.F.board(g, q.rows, q.room, q.gap)))); t.used = this.seen;
+  board(q, l, near) {
+    const ink = signInk(q.color, q.glow, near), key = q.key + (ink.edge || ''); if (q.glow) l = 1;
+    // one dot more on each side, for the edge of glowing letters
+    let t = this.texts.get(key); if (!t) this.texts.set(key, (t = this.paper(q.room + 2, q.gap * 4 + 2, (g) => { g.translate(1, 1); this.F.board(g, q.rows, q.room, q.gap, ink); }))); t.used = this.seen;
     const a = t.w * q.size, b = t.h * q.size; this.hang(t, times(q.at, [a, 0, 0, 0, 0, b, 0, 0, 0, 0, 1, 0, -a / 2, -b / 2, 0, 1]), [l, l, l, 1]);
   }
   hang(t, at, tint) {

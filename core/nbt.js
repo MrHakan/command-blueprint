@@ -4,6 +4,8 @@ export const T = {
   byte: (v) => new Tag(1, v), short: (v) => new Tag(2, v), int: (v) => new Tag(3, v), string: (v) => new Tag(8, String(v)),
   bytes: (v) => new Tag(7, v), ints: (v) => new Tag(11, v),
   list: (type, items) => new Tag(9, items, { compound: 10, int: 3, string: 8 }[type]),
+  /** A list of whatever it holds. Different kinds side by side are wrapped the way the game does it since 1.21.5. */
+  mixed: (items) => { const one = items.every((x) => x.type === items[0].type); return new Tag(9, one ? items : items.map((x) => (x.type === 10 ? x : T.compound({ '': x }))), one ? items[0]?.type : 10); },
   compound: (o) => new Tag(10, Object.entries(o).filter(([, x]) => x !== undefined)),
 };
 export function encode(root, name = '') {

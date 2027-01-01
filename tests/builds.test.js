@@ -147,6 +147,18 @@ test('structure and schematic files are well-formed', async () => {
   }
 });
 
+test('a sign with plain and coloured lines makes a file the game can read', async () => {
+  const names = ['', 'byte', 'short', 'int', '', '', '', 'bytes', 'string', 'list', 'compound', 'ints'];
+  const read = (b) => { let at = 0; const u16 = () => b.readUInt16BE((at += 2) - 2), i32 = () => b.readInt32BE((at += 4) - 4), str = () => { const n = u16(); return b.toString('utf8', at, (at += n)); };
+    const one = (t) => { switch (names[t]) { case 'byte': return b.readInt8(at++); case 'short': return u16(); case 'int': return i32(); case 'string': return str(); case 'bytes': { const n = i32(); return [...b.subarray(at, (at += n))]; } case 'ints': return Array.from({ length: i32() }, i32); case 'list': { const k = b[at++]; return Array.from({ length: i32() }, () => one(k)); } case 'compound': { const o = {}; for (let k; (k = b[at++]);) { const n = str(); o[n] = one(k); } return o; } default: throw new Error(`tag ${t} at ${at}`); } };
+    const t = b[at++]; str(); const out = one(t); assert.equal(at, b.length); return out; };
+  const doc = parseScript('# Manual go\n[sign] Press | {"text":"red","color":"red","bold":true}\n[button] say One\n'), want = [{ '': 'Press' }, { text: 'red', color: 'red', bold: 1 }, { '': '' }, { '': '' }];
+  for (const id of ['1.21.5', '26.4.1']) {
+    const s = read(zlib.gunzipSync(await structureFile(doc, V(id), {}))), sch = read(zlib.gunzipSync(await schematicFile(doc, V(id), {})));
+    assert.deepEqual(s.blocks.map((b) => b.nbt?.front_text?.messages).filter(Boolean), [want], id); assert.deepEqual(sch.BlockEntities.map((b) => b.front_text?.messages).filter(Boolean), [want], id);
+  }
+});
+
 test('the thank-you line names MrHakan, and importing leaves it out', () => {
   for (const id of ['1.8.9', '1.12.2', '1.20.4', '26.4.1']) {
     const v = V(id), text = oneCommand(parseScript('# Setup\nsay hi\n'), v, { credit: true }).parts.map((p) => p.text).join('\n');

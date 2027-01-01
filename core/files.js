@@ -66,7 +66,7 @@ export const packZip = (files) => zip(files);
 const toTag = (n) => {
   switch (n.k) {
     case 'compound': return T.compound(Object.fromEntries(n.entries.map(([k, x]) => [k, toTag(x)])));
-    case 'list': return T.list(n.items[0]?.k === 'compound' ? 'compound' : 'string', n.items.map(toTag));
+    case 'list': return T.mixed(n.items.map(toTag));
     case 'number': return n.raw.match(/^-?\d+$/) ? T.int(n.v) : T.byte(n.v);
     case 'bool': return T.byte(n.v ? 1 : 0);
     default: return T.string(n.v);

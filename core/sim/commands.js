@@ -1,6 +1,7 @@
 // Turns a command into a function of the world and of who runs it. A command that fails gives null, one that
 // works gives its result, just as /execute store sees it. What the preview cannot do is reported, not guessed.
 import { readNbt, readPath, getPath, setPath, removePath, mergeInto, insertPath, copy, fits } from './nbt.js';
+import { DYES } from '../screen.js';
 
 export class Unknown extends Error {}
 const bare = (id) => String(id).replace(/^minecraft:/, ''), D = Math.PI / 180;
@@ -90,6 +91,8 @@ export function runs(x, w, c, look = {}, out = []) {
 }
 /** The rows of a sign, front and back. Before 1.20 a sign had one side, in Text1 to Text4. */
 export function signRows(data, v, w, c) { const side = (l) => [0, 1, 2, 3].map((i) => runs(component(l?.[i] ?? '', v), w, c)); return { front: side(data.front_text?.messages || [1, 2, 3, 4].map((i) => data[`Text${i}`])), back: side(data.back_text?.messages) }; }
+/** The dye of each side and whether it glows. What is not a dye counts as black, as in the game. */
+export function signDye(data, v) { const side = (color, glow) => ({ color: DYES[bare(color ?? '')] ? bare(color) : 'black', glow: !!Number(glow ?? 0) }), f = data.front_text, b = data.back_text; return v.signs === 'front_text' ? { front: side(f?.color, f?.has_glowing_text), back: side(b?.color, b?.has_glowing_text) } : { front: side(v.since('1.14') ? data.Color : null, v.since('1.17') ? data.GlowingText : 0), back: side() }; }
 const pick = (x) => { const o = {}; for (const k of LOOK) if (x[k] !== undefined) o[k] = k === 'color' ? x[k] : !!x[k] && x[k] !== 'false'; return o; };
 
 // ------------------------------------------------------------------------------- /data and /execute store
